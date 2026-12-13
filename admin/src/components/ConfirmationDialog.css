@@ -1,0 +1,107 @@
+.confirmation-dialog {
+  width: min(100% - 32px, 440px);
+  padding: 32px;
+  border: 1px solid var(--color-border);
+  border-radius: 22px;
+  background: var(--color-surface);
+  box-shadow: 0 24px 80px rgb(30 27 75 / 24%);
+  color: var(--color-text-primary);
+}
+
+.confirmation-dialog::backdrop {
+  background: rgb(30 27 75 / 52%);
+  backdrop-filter: blur(3px);
+}
+
+.confirmation-dialog__icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 20px;
+  place-items: center;
+  border-radius: 15px;
+  background: var(--color-primary-light);
+}
+
+.confirmation-dialog__icon span {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--color-primary-dark);
+  border-radius: 50%;
+}
+
+.confirmation-dialog__eyebrow {
+  margin: 0 0 8px;
+  color: var(--color-primary-dark);
+  font: var(--text-caption);
+  letter-spacing: 1px;
+}
+
+.confirmation-dialog h2 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font: var(--text-h2);
+}
+
+.confirmation-dialog__description {
+  margin: 12px 0 0;
+  color: var(--color-text-secondary);
+  font: var(--text-body);
+}
+
+.confirmation-dialog__error {
+  margin: 14px 0 0;
+  color: #c62843;
+  font: var(--text-caption);
+}
+
+.confirmation-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 28px;
+}
+
+.confirmation-dialog__cancel,
+.confirmation-dialog__confirm {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 11px;
+  font: var(--text-h3);
+}
+
+.confirmation-dialog__cancel {
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+}
+
+.confirmation-dialog__cancel:hover:not(:disabled) {
+  background: var(--color-muted-surface);
+}
+
+.confirmation-dialog__confirm {
+  border-color: transparent;
+  background: var(--gradient-primary);
+  box-shadow: 0 8px 18px rgb(79 70 229 / 20%);
+  color: #fff;
+}
+
+.confirmation-dialog__confirm:hover:not(:disabled) {
+  box-shadow: 0 11px 22px rgb(79 70 229 / 28%);
+}
+
+.confirmation-dialog button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+@media (max-width: 480px) {
+  .confirmation-dialog {
+    padding: 24px 20px;
+  }
+
+  .confirmation-dialog__actions {
+    flex-direction: column-reverse;
+  }
+}
