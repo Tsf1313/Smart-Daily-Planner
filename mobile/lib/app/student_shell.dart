@@ -60,19 +60,7 @@ class _StudentShellState extends State<StudentShell> {
               tab: active == PlannerTab.profile ? PlannerTab.home : active,
               navigate: select,
             ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-                  child: Text(
-                    'Profile',
-                    style: type(22, weight: FontWeight.bold),
-                  ),
-                ),
-                Expanded(child: widget.profile),
-              ],
-            ),
+            widget.profile,
           ],
         ),
       ),
