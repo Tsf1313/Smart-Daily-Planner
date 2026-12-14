@@ -1,0 +1,125 @@
+.form-field {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.form-label {
+  color: var(--color-text-primary);
+  font: var(--text-h3);
+}
+
+.form-control-wrap {
+  position: relative;
+}
+
+.form-input {
+  width: 100%;
+  min-height: 52px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  font: var(--text-body);
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.form-input::placeholder {
+  color: #a09eb0;
+}
+
+.form-input:hover {
+  border-color: #c9c6e7;
+}
+
+.form-input:focus-visible {
+  border-color: var(--color-primary);
+  outline: 3px solid rgb(108 99 255 / 18%);
+  outline-offset: 1px;
+}
+
+.form-input[aria-invalid='true'] {
+  border-color: var(--color-error);
+}
+
+.form-input--with-action {
+  padding-right: 56px;
+}
+
+.form-field__error {
+  margin: 0;
+  color: #d72d4b;
+  font: var(--text-caption);
+}
+
+.form-password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  padding: 8px;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  transform: translateY(-50%);
+}
+
+.form-password-toggle:hover {
+  background: var(--color-primary-light);
+  color: var(--color-primary-dark);
+}
+
+.form-password-toggle svg {
+  width: 20px;
+  height: 20px;
+}
+
+.button-primary {
+  display: inline-flex;
+  min-height: 54px;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--gradient-primary);
+  box-shadow: 0 10px 24px rgb(79 70 229 / 23%);
+  color: var(--color-surface);
+  font: var(--text-h3);
+  transition:
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+.button-primary:hover {
+  box-shadow: 0 14px 28px rgb(79 70 229 / 30%);
+  transform: translateY(-1px);
+}
+
+.button-primary:active {
+  transform: translateY(0);
+}
+
+.button-primary svg {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+}
+
+.form-status {
+  margin: 16px 0 0;
+  padding: 12px 14px;
+  border: 1px solid #f3d37b;
+  border-radius: 10px;
+  background: #fff9e8;
+  color: #76520a;
+  font: var(--text-caption);
+}
