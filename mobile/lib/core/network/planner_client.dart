@@ -4,7 +4,8 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 class Deadline {
-  const Deadline(this.id, this.title, this.dueDate);
+  const Deadline(this.id, this.title, this.dueDate, {this.isCompleted});
+  final bool? isCompleted;
   final String id;
   final String title;
   final String dueDate;
@@ -13,12 +14,14 @@ class Deadline {
     json['id'] as String,
     json['title'] as String,
     json['dueDate'] as String,
+    isCompleted: json['isCompleted'] as bool?,
   );
 
   Map<String, dynamic> toJson() => {
     'id': id,
     'title': title,
     'dueDate': dueDate,
+    if (isCompleted != null) 'isCompleted': isCompleted,
   };
 }
 
@@ -56,10 +59,20 @@ class PlannerClient {
   }
 
   // The compact deadline list omits completion. Request details separately.
-  Future<DayDetails> dayDetails(DateTime day) async {
+  Future<DayDetails> dayDetails(DateTime day, List<Deadline> deadlines) async {
     String key(DateTime d) => d.toIso8601String().split('T').first;
-    final from = key(day);
-    final to = key(DateTime(day.year, day.month, day.day + 30));
+    final today = key(day);
+    // A one-sided range returns paginated details even for distant deadlines.
+    var from = today;
+    for (final item in deadlines) {
+      final parsed = DateTime.tryParse(item.dueDate);
+      if (parsed != null &&
+          parsed.year >= 1000 &&
+          key(parsed) == item.dueDate &&
+          item.dueDate.compareTo(from) < 0) {
+        from = item.dueDate;
+      }
+    }
     final titles = <String, String>{};
     final completed = <String, bool>{};
     var page = 1;
@@ -70,7 +83,6 @@ class PlannerClient {
             .replace(
               queryParameters: {
                 'from': from,
-                'to': to,
                 'page': '$page',
                 'pageSize': '100',
               },
@@ -94,10 +106,10 @@ class PlannerClient {
       final result = await _get(
         baseUrl
             .resolve('routine-occurrences')
-            .replace(queryParameters: {'from': from, 'to': from}),
+            .replace(queryParameters: {'from': today, 'to': today}),
       ) as Map<String, dynamic>;
       for (final row in result['items'] as List) {
-        if (row['date'] != from) continue;
+        if (row['date'] != today) continue;
         routines.add(
           RoutineSlot(
             titles[row['entryId']] ?? 'Routine',
@@ -108,7 +120,7 @@ class PlannerClient {
         );
       }
     }
-    return DayDetails(from, completed, routines);
+    return DayDetails(today, completed, routines);
   }
 }
 
@@ -126,18 +138,24 @@ class DayDetails {
   final List<RoutineSlot> routines;
 
   ({int done, int pending, int overdue, double? progress}) counts(
-    List<Deadline> due,
+    List<Deadline> valid,
     DateTime now,
   ) {
-    final overdue = routines.where((r) => !r.done && now.isAfter(r.end)).length;
+    final due = valid.where((d) => d.dueDate == date);
+    final pastDue = valid
+        .where((d) => d.dueDate.compareTo(date) < 0 && completed[d.id] == false)
+        .length;
+    final lateRoutines = routines
+        .where((r) => !r.done && now.isAfter(r.end))
+        .length;
     final done =
         due.where((d) => completed[d.id] == true).length +
         routines.where((r) => r.done).length;
-    final pending = due.length + routines.length - done - overdue;
+    final pending = due.length + routines.length - done - lateRoutines;
     return (
       done: done,
       pending: pending,
-      overdue: overdue,
+      overdue: lateRoutines + pastDue,
       progress: done + pending == 0 ? null : done / (done + pending),
     );
   }

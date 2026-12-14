@@ -32,4 +32,21 @@ void main() {
       isNull,
     );
   });
+  test('past deadlines only affect overdue, never today’s progress', () {
+    final stats =
+        DayDetails(
+          '2026-12-14',
+          {'late': false, 'old': true, 'today': true, 'later': false},
+          [past, later],
+        ).counts(const [
+          Deadline('late', 'Late', '2026-10-01'),
+          Deadline('old', 'Finished', '2026-12-13'),
+          Deadline('today', 'Today', '2026-12-14'),
+          Deadline('later', 'Later', '2027-03-01'),
+        ], now);
+    expect(stats.overdue, 2);
+    expect(stats.done, 1);
+    expect(stats.pending, 1);
+    expect(stats.progress, 0.5);
+  });
 }

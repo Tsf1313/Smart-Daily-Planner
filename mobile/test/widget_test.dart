@@ -39,9 +39,18 @@ void main() {
       expect(request.headers['Authorization'], 'Bearer token');
       if (!online) throw http.ClientException('Offline');
       if (request.url.queryParameters.containsKey('from')) {
+        expect(request.url.queryParameters['from'], '2001-01-01');
+        expect(request.url.queryParameters.containsKey('to'), isFalse);
         return http.Response(
           jsonEncode({
-            'data': {'items': [], 'total': 0},
+            'data': {
+              'items': [
+                {'id': '1', 'kind': 'deadline', 'isCompleted': false},
+                {'id': '2', 'kind': 'deadline', 'isCompleted': true},
+                {'id': '5', 'kind': 'deadline', 'isCompleted': true},
+              ],
+              'total': 3,
+            },
           }),
           status,
         );
@@ -49,6 +58,7 @@ void main() {
       return http.Response(
         jsonEncode({
           'data': [
+            {'id': '5', 'title': 'Already done', 'dueDate': '2099-01-02'},
             {'id': '1', 'title': 'MAD report', 'dueDate': '2099-01-01'},
             {'id': '2', 'title': 'Old report', 'dueDate': '2001-01-01'},
             {'id': '3', 'title': 'Broken date', 'dueDate': 'invalid'},
@@ -73,6 +83,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('MAD report'), findsOneWidget);
+    expect(find.text('Already done'), findsNothing);
     expect(find.text('No data'), findsOneWidget);
     expect(find.text('Old report'), findsNothing);
     expect(find.text('Broken date'), findsNothing);
@@ -82,6 +93,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Offline'), findsOneWidget);
     expect(find.text('MAD report'), findsOneWidget);
+    expect(find.text('Already done'), findsNothing);
     online = true;
     status = 403;
     await tester.tap(find.byTooltip('Refresh deadlines'));

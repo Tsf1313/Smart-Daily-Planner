@@ -66,15 +66,24 @@ class _DashboardPageState extends State<DashboardPage> {
       final fresh = await widget.api.deadlines();
       if (!mounted) return;
       try {
-        details = await widget.api.dayDetails(DateTime.parse(loadedDay));
+        details = await widget.api.dayDetails(DateTime.parse(loadedDay), fresh);
       } catch (e) {
         if (e is ApiFailure && (e.status == 401 || e.status == 403)) rethrow;
         notice = 'Showing deadlines only. Pull down to retry progress.';
       }
       if (!mounted) return;
-      entries = fresh;
+      entries = fresh
+          .map(
+            (d) => Deadline(
+              d.id,
+              d.title,
+              d.dueDate,
+              isCompleted: details?.completed[d.id] ?? d.isCompleted,
+            ),
+          )
+          .toList();
       try {
-        await widget.cache.save(fresh);
+        await widget.cache.save(entries);
       } on FileSystemException {
         notice = 'Loaded deadlines. Offline saving is unavailable.';
       }
@@ -129,7 +138,7 @@ class _DashboardPageState extends State<DashboardPage> {
     child: Text(title, style: type(16, weight: FontWeight.bold)),
   );
 
-  Widget banner(DateTime now, List<Deadline> due, DayDetails? info) {
+  Widget banner(DateTime now, List<Deadline> valid, DayDetails? info) {
     final raw = widget.displayName?.trim() ?? '';
     final name = raw.isEmpty ? 'Student' : raw.split(RegExp(r'\s+')).first;
     final greeting = now.hour < 12
@@ -138,8 +147,10 @@ class _DashboardPageState extends State<DashboardPage> {
         ? 'Afternoon'
         : 'Evening';
     final stats =
-        due.every((item) => info?.completed.containsKey(item.id) == true)
-        ? info?.counts(due, now)
+        valid
+            .where((d) => d.dueDate.compareTo(keyFor(now)) <= 0)
+            .every((item) => info?.completed.containsKey(item.id) == true)
+        ? info?.counts(valid, now)
         : null;
     final progress = stats?.progress;
     final total = stats == null ? 0 : stats.done + stats.pending;
@@ -461,10 +472,7 @@ class _DashboardPageState extends State<DashboardPage> {
     final due = valid.where((e) => e.dueDate == stamp).toList();
     final info = details?.date == stamp ? details : null;
     final future = valid
-        .where(
-          (e) =>
-              e.dueDate.compareTo(stamp) > 0 && info?.completed[e.id] != true,
-        )
+        .where((e) => e.dueDate.compareTo(stamp) > 0 && e.isCompleted != true)
         .toList();
     final slots = info?.routines ?? const <RoutineSlot>[];
     String time(DateTime d) => TimeOfDay.fromDateTime(d).format(context);
@@ -495,7 +503,7 @@ class _DashboardPageState extends State<DashboardPage> {
         key: PageStorageKey(tab),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
-          if (home && available) banner(now, due, info),
+          if (home && available) banner(now, valid, info),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
             child: Column(
