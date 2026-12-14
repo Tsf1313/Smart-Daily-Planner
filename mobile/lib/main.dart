@@ -54,7 +54,7 @@ class PlannerApp extends StatelessWidget {
             ),
           )
         : StreamBuilder<User?>(
-            stream: FirebaseAuth.instance.authStateChanges(),
+            stream: FirebaseAuth.instance.userChanges(),
             builder: (context, snapshot) {
               if (snapshot.hasError) {
                 return const Scaffold(
