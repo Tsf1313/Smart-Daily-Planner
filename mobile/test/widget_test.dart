@@ -38,6 +38,14 @@ void main() {
       expect(request.url.path, '/api/v1/entries');
       expect(request.headers['Authorization'], 'Bearer token');
       if (!online) throw http.ClientException('Offline');
+      if (request.url.queryParameters.containsKey('from')) {
+        return http.Response(
+          jsonEncode({
+            'data': {'items': [], 'total': 0},
+          }),
+          status,
+        );
+      }
       return http.Response(
         jsonEncode({
           'data': [
@@ -65,6 +73,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('MAD report'), findsOneWidget);
+    expect(find.text('No data'), findsOneWidget);
     expect(find.text('Old report'), findsNothing);
     expect(find.text('Broken date'), findsNothing);
     expect(find.text('Impossible date'), findsNothing);
