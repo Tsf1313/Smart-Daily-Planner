@@ -11,6 +11,11 @@ import '../models/task_model.dart';
 import 'task_store.dart';
 import '../../../alerts/planner_reminders.dart';
 
+// Cleanup runs inside one account directory. Windows directory listings
+// can use different separators from the paths created during download.
+String cachedPhotoName(String path) =>
+    path.replaceAll('\\', '/').split('/').last;
+
 typedef PlannerRow = Map<String, dynamic>;
 
 Task decodeTask(PlannerRow r, String? photo) {
@@ -211,11 +216,15 @@ class LivePlanner extends TaskStore {
         final tmp = File('${root.path}/data.tmp');
         await tmp.writeAsString(jsonEncode(rows), flush: true);
         await tmp.rename('${root.path}/data.json');
-        final keep = items.map((task) => task.photoPath).toSet();
+        final keep = items
+            .map((task) => task.photoPath)
+            .whereType<String>()
+            .map(cachedPhotoName)
+            .toSet();
         await for (final file in root.list()) {
           if (file is File &&
               file.path.endsWith('.img') &&
-              !keep.contains(file.path)) {
+              !keep.contains(cachedPhotoName(file.path))) {
             await file.delete();
           }
         }

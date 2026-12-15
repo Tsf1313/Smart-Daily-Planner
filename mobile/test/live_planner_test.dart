@@ -16,6 +16,22 @@ import 'package:smart_daily_planner/features/planner/data/models/task_model.dart
     as model;
 
 void main() {
+  test('photo cleanup matches Windows mixed separators and preserves case', () {
+    final keep = {
+      cachedPhotoName(r'C:\Temp\5474af16/planner-YQ==/cGhvdG8=.img'),
+    };
+    expect(
+      keep,
+      contains(cachedPhotoName(r'C:\Temp\5474af16\planner-YQ==\cGhvdG8=.img')),
+    );
+    expect(keep, contains(cachedPhotoName('/tmp/planner-YQ==/cGhvdG8=.img')));
+    expect(
+      keep,
+      isNot(
+        contains(cachedPhotoName(r'C:\Temp\5474af16\planner-YQ==\old.img')),
+      ),
+    );
+  });
   final now = DateTime.now();
   final today = model.Task.dateKey(now);
   final deadline = {
@@ -151,6 +167,11 @@ void main() {
         fileB = File(b.tasks.single.photoPath!);
     expect(await fileA.readAsString(), 'a');
     expect(await fileB.readAsString(), 'b');
+    final stale = File('${fileA.parent.path}/old.img');
+    await stale.writeAsString('obsolete');
+    await a.refresh();
+    expect(await stale.exists(), isFalse);
+    expect(await fileA.readAsString(), 'a');
     status = 503;
     await a.refresh();
     expect(a.offlineMode, isTrue);
