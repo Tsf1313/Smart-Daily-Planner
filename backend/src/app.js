@@ -94,6 +94,19 @@ function createApp(options = {}) {
     response.json({ data: result });
   });
 
+  app.get("/api/v1/planner", async (request, response) => {
+    const paging = validatePaging(request.query);
+    if (!paging.valid) return errorResponse(response, 400, "VALIDATION_ERROR", "Invalid page.", paging.details);
+    const owner = request.profile.id;
+    const page = await store.listEntries(owner, {}, paging.value);
+    const routines = page.items.filter(item => item.kind === "routine");
+    const dates = await store.completedDates(owner, routines.map(item => item.id));
+    for (const item of routines) {
+      item.completedDates = dates.filter(row => row.entryId === item.id).map(row => row.date);
+    }
+    response.json({ data: page });
+  });
+
   app.get("/api/v1/entries/:id", async (request, response) => {
     const entry = await store.getEntry(request.profile.id, request.params.id);
     if (!entry) return errorResponse(response, 404, "NOT_FOUND", "Entry not found.");

@@ -1,0 +1,100 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:smart_daily_planner/features/planner/data/models/task_model.dart';
+import 'package:smart_daily_planner/features/planner/data/repositories/live_planner.dart';
+import 'package:smart_daily_planner/core/network/planner_client.dart';
+import 'package:smart_daily_planner/core/storage/deadline_cache.dart';
+
+void main() {
+  test(
+    'live HTTP round trip to disposable Express app with in-memory data',
+    () async {
+      final process = await Process.start('node', [
+        '-e',
+        r"""
+ const { createApp }=require('./src/app');
+ const server=createApp({verifyFirebaseToken:async()=>({firebaseUid:'dev-test',email:'demo@example.org',name:'Demo'})}).listen(0,'127.0.0.1',()=>console.log(server.address().port))
+ """,
+      ], workingDirectory: '../backend');
+      addTearDown(() => process.kill());
+      final port = int.parse(
+        String.fromCharCodes(
+          await process.stdout.first.timeout(const Duration(seconds: 8)),
+        ).trim(),
+      );
+      final folder = await Directory.systemTemp.createTemp();
+      addTearDown(() => folder.delete(recursive: true));
+      final client = http.Client();
+      addTearDown(client.close);
+      final api = PlannerClient(
+        Uri.parse('http://127.0.0.1:$port/api/v1/'),
+        client,
+        () async => 'local-test',
+      );
+      final messages = <String>[];
+      final store = LivePlanner(
+        api,
+        DeadlineCache('student', directory: () async => folder),
+        messages.add,
+      );
+      Future<void> settle() async {
+        for (int i = 0; store.busy && i < 200; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        expect(messages, isEmpty);
+        expect(store.busy, isFalse);
+      }
+
+      await store.refresh();
+      final day = DateTime.now().add(const Duration(days: 2));
+      final task = Task(
+        title: 'Report',
+        category: 'Assignment',
+        priority: 'high',
+        dueDate: day,
+      );
+      store.addTask(task);
+      await settle();
+      final id = store.tasks.single.id!;
+      store.updateTask(store.tasks.single.copyWith(title: 'Changed'));
+      await settle();
+      expect(store.tasks.single.title, 'Changed');
+      store.toggleComplete(id);
+      await settle();
+      expect(store.tasks.single.isCompleted, isTrue);
+      store.deleteTask(id);
+      await settle();
+      expect(store.tasks, isEmpty);
+      store.addTask(
+        Task(
+          title: 'Study',
+          type: 'routine',
+          category: 'Study',
+          priority: 'medium',
+          dueDate: day,
+          startTime: const TimeOfDay(hour: 9, minute: 0),
+          endTime: const TimeOfDay(hour: 11, minute: 0),
+          repeatRule: 'weekdays',
+          weekdays: [day.weekday],
+        ),
+      );
+      await settle();
+      final routine = store.tasks.single.id!;
+      store.toggleComplete(routine, date: day);
+      await settle();
+      expect(store.tasks.single.isCompletedOn(day), isTrue);
+      expect(
+        store.tasks.single.isCompletedOn(day.add(const Duration(days: 7))),
+        isFalse,
+      );
+      store.toggleComplete(routine, date: day.add(const Duration(days: 1)));
+      await settle();
+      expect(store.tasks.single.completedDates, hasLength(1));
+      store.deleteTask(routine);
+      await settle();
+      expect(store.tasks, isEmpty);
+    },
+  );
+}

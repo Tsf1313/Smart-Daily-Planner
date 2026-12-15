@@ -77,7 +77,7 @@ class MemoryStore {
     for (let date = from; date <= to; date = addDays(date, 1)) {
       const weekday = (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7 + 1;
       const matches =
-        entry.repeat === "none" ? date === from :
+        entry.repeat === "none" ? date === entry.startDate :
         entry.repeat === "daily" ? true :
         entry.repeat === "weekly" ? entry.weekdays.includes(weekday) : false;
       if (!matches) continue;
@@ -133,6 +133,11 @@ class MemoryStore {
   async getEntry(ownerId, id) {
     const entry = this.entries.get(id);
     return entry && entry.ownerId === ownerId ? this.serializeEntry(entry) : null;
+  }
+
+  async completedDates(ownerId, ids) {
+    return [...this.occurrences.values()].filter(o => o.isCompleted &&
+      ids.includes(o.entryId) && this.entries.get(o.entryId)?.ownerId === ownerId);
   }
 
   async listEntries(ownerId, range, paging) {

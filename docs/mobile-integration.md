@@ -1,0 +1,24 @@
+# Mobile integration test build
+
+This branch combines the authenticated app from PR #9 with planner and calendar components from PR #6. Run mobile/lib/main.dart. The separate planner_ui_demo.dart still uses sample data.
+
+## Setup
+
+Use Node 22+, Flutter 3.50 and a dedicated development MySQL database. Keep backend/.env, Firebase credentials and mobile/config/android.local.json local. Check DB_HOST, DB_PORT, DB_USER, DB_PASSWORD and DB_NAME before migrating. The migration runner uses these fields, even when the server uses MYSQL_URL. Both configurations must point to the same development database. Back it up first. Migration 003 adds category and priority to entries, with Study and medium as defaults.
+
+In backend run npm ci, npm run migrate, npm test and npm start. In mobile run flutter pub get, flutter analyze and flutter test. With backend dependencies installed, flutter test tool/planner_api_test.dart starts a temporary Express process with a stub verifier and an in-memory store. This test does not require a live Firebase account.
+
+For Android use flutter run -t lib/main.dart --dart-define-from-file=config/android.local.json. Use 10.0.2.2 for the emulator host or adb reverse tcp:3000 tcp:3000 for 127.0.0.1. For real devices use a reachable HTTPS server.
+
+## Acceptance checks
+
+1. Sign in. Create a deadline with priority and category. Restart both app and server. Verify the task survives. Check isolation with a second account.
+2. Add a weekly Monday routine at 09:00–11:00. Complete Monday in Calendar. Check the next Monday remains pending and Tuesday has no occurrence. Overdue counts include missed date-only deadlines and unfinished routines whose time ended today. Past recurring sessions do not roll forward.
+3. Open Tasks, edit an entry, then check Home and daily, weekly and monthly Calendar. Confirm deletion from task details.
+4. Set emulator GPS near a facility in the database. Confirm location permission, map selection and a JPEG or PNG under 5 MB. The map uses OpenStreetMap. Check the saved attachment after restart.
+5. Grant Android notification permission. Test a routine starting in 17 minutes with a 15-minute alert. The schedule uses Malaysia time. Date-only deadlines use 23:59. The next 60 reminders within 30 days are scheduled on sync. Android can delay inexact alarms. Refresh after reboot. Test completion, deletion and logout cancellation.
+6. After a successful refresh, stop the backend and refresh. Check read-only per-account cached entries and restore connectivity. The cache uses files, not SQLite.
+
+## Scope
+
+GET /api/v1/planner?page=1&pageSize=100 provides user-scoped entries with completion dates. Existing dashboard endpoints remain available. Task changes require online access. Device-level checks and real MySQL persistence still need validation. Live Google Maps, cloud push notifications and profile photo/preferences are outside this build.

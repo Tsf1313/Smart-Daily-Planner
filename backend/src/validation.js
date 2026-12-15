@@ -45,6 +45,15 @@ function validateEntry(body, mode) {
     if (!["deadline", "routine"].includes(body.kind)) details.kind = "Kind must be deadline or routine.";
   } else if (body.kind !== undefined) value.kind = body.kind;
 
+  for (const [field, choices] of Object.entries({
+    category: ["Study", "Assignment", "Health", "Personal"],
+    priority: ["low", "medium", "high"],
+  })) {
+    if (body[field] === undefined) continue;
+    if (!choices.includes(body[field])) details[field] = "Unsupported " + field;
+    else value[field] = body[field];
+  }
+
   if (body.title !== undefined) {
     if (!isString(body.title) || !body.title.trim() || body.title.trim().length > 100) {
       details.title = "Title must contain 1 to 100 characters.";

@@ -279,3 +279,32 @@ test("allows a super admin to create and deactive a facility", async (t) => {
   assert.equal(updated.status, 200);
   assert.equal((await updated.json()).data.isActive, false);
 });
+
+test("planner returns only owned entries with labels and completed occurrence dates", async (t) => {
+  const { base, server } = await startApp();
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const route = "/api/v1/entries";
+  const body = { kind: "routine", title: "Study", category: "Assignment", priority: "high",
+    startDate: "2026-12-14", startTime: "09:00", endTime: "11:00", repeat: "weekly", weekdays: [1] };
+  assert.equal((await request(base, "POST", route, { body: {...body, priority: "unknown"} })).response.status, 400);
+  const created = await request(base, "POST", route, {body});
+  assert.equal(created.response.status, 201);
+  const occurrences = await request(base, "GET", "/api/v1/routine-occurrences?from=2026-12-14&to=2026-12-14");
+  const id = occurrences.body.data.items[0].id;
+  await request(base, "PUT", "/api/v1/routine-occurrences/" + id + "/completion", {body:{isCompleted:true}});
+  const page = await request(base, "GET", "/api/v1/planner");
+  const item = page.body.data.items[0];
+  assert.equal(item.priority, "high");
+  assert.equal(item.category, "Assignment");
+  assert.deepEqual(item.completedDates, ["2026-12-14"]);
+  const other = await request(base, "GET", "/api/v1/planner", {headers:{Authorization:"Bearer student-b"}});
+  assert.equal(other.body.data.total, 0);
+});
+
+test("a past one-time routine is never moved to today by a calendar refresh", async () => {
+  const store = new MemoryStore();
+  const today = new Date(Date.now()+8*3600000).toISOString().slice(0,10);
+  await store.createEntry("student", {kind:"routine", startDate:addDays(today,-1), repeat:"none",
+    startTime:"09:00",endTime:"10:00",weekdays:[],title:"Single class"});
+  assert.deepEqual(await store.listOccurrences("student", {from:today, to:addDays(today,1)}), []);
+});

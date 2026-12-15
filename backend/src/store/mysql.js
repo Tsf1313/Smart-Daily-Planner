@@ -4,7 +4,7 @@ const path = require("node:path");
 const mysql = require("mysql2/promise");
 
 const entryColumns = `
-  id, owner_id AS ownerId, kind, title, description, time_zone AS timeZone,
+  id, owner_id AS ownerId, kind, title, category, priority, description, time_zone AS timeZone,
   reminder_minutes AS reminderMinutes, location_facility_id AS locationFacilityId,
   location_name AS locationName, latitude, longitude, photo_id AS photoId,
   DATE_FORMAT(due_at, '%Y-%m-%dT%H:%i:%s.000Z') AS dueAt,
@@ -56,6 +56,8 @@ function mapEntry(row) {
     ownerId: row.ownerId,
     kind: row.kind,
     title: row.title,
+    category: row.category,
+    priority: row.priority,
     description: row.description,
     timeZone: row.timeZone,
     reminderMinutes: row.reminderMinutes === null ? null : Number(row.reminderMinutes),
@@ -146,12 +148,12 @@ class MysqlStore {
     const location = value.location || null;
     await this.pool.execute(
       `INSERT INTO entries (
-        id, owner_id, kind, title, description, time_zone, reminder_minutes,
+        id, owner_id, kind, title, category, priority, description, time_zone, reminder_minutes,
         location_facility_id, location_name, latitude, longitude, photo_id,
         due_at, is_completed, start_date, start_time, end_time, repeat_type, weekdays, repeat_until
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        id, ownerId, value.kind, value.title, value.description || null,
+        id, ownerId, value.kind, value.title, value.category ?? "Study", value.priority ?? "medium", value.description || null,
         value.timeZone || "Asia/Kuala_Lumpur", value.reminderMinutes ?? null,
         location?.facilityId ?? null, location?.name ?? null, location?.latitude ?? null,
         location?.longitude ?? null, value.photoId ?? null, dueAt,
@@ -190,6 +192,17 @@ class MysqlStore {
     return rows;
   }
 
+  async completedDates(ownerId, ids) {
+    if (!ids.length) return [];
+    const [rows] = await this.pool.query(
+      `SELECT o.entry_id AS entryId, DATE_FORMAT(o.occurrence_date, '%Y-%m-%d') AS date
+       FROM routine_occurrences o JOIN entries e ON e.id = o.entry_id
+       WHERE e.owner_id = ? AND o.is_completed = 1 AND o.entry_id IN (?)`,
+      [ownerId, ids],
+    );
+    return rows;
+  }
+
   async listEntries(ownerId, range, paging) {
     const deadlineConditions = ["kind = 'deadline'"];
     const routineConditions = ["kind = 'routine'"];
@@ -213,7 +226,7 @@ class MysqlStore {
       `SELECT COUNT(*) AS total FROM entries WHERE ${where}`,
       params,
     );
-    const [rows] = await this.pool.execute(
+    const [rows] = await this.pool.query(
       `SELECT ${entryColumns} FROM entries WHERE ${where}
        ORDER BY COALESCE(due_at, start_date), id LIMIT ? OFFSET ?`,
       [...params, paging.pageSize, (paging.page - 1) * paging.pageSize],
@@ -229,6 +242,8 @@ class MysqlStore {
   async updateEntry(ownerId, id, fields) {
     const columns = {
       title: "title",
+      category: "category",
+      priority: "priority",
       description: "description",
       timeZone: "time_zone",
       reminderMinutes: "reminder_minutes",

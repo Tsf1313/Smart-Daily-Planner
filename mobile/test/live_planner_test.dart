@@ -1,0 +1,154 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:smart_daily_planner/app/student_shell.dart';
+import 'package:smart_daily_planner/core/network/planner_client.dart';
+import 'package:smart_daily_planner/core/storage/deadline_cache.dart';
+import 'package:smart_daily_planner/features/planner/data/repositories/live_planner.dart';
+import 'package:smart_daily_planner/features/alerts/planner_reminders.dart';
+import 'package:smart_daily_planner/features/planner/data/models/task_model.dart'
+    as model;
+
+void main() {
+  final now = DateTime.now();
+  final today = model.Task.dateKey(now);
+  final deadline = {
+    'id': 'd1',
+    'kind': 'deadline',
+    'title': 'Real report',
+    'dueDate': today,
+    'priority': 'high',
+    'category': 'Assignment',
+    'isCompleted': false,
+  };
+  test('weekly reminder only on scheduled, unfinished days', () {
+    final t = decodeTask({
+      'id': 'r1',
+      'title': 'Study',
+      'kind': 'routine',
+      'startDate': '2026-12-14',
+      'repeat': 'weekly',
+      'weekdays': [1],
+      'startTime': '09:00',
+      'endTime': '11:00',
+      'reminderMinutes': 15,
+      'completedDates': ['2026-12-14'],
+    }, null);
+    expect(
+      upcomingReminders([t], DateTime(2026, 12, 14)).first.at,
+      DateTime(2026, 12, 21, 8, 45),
+    );
+    expect(encodeTask(t)['repeat'], 'weekly');
+    expect(encodeTask(t)['weekdays'], [1]);
+  });
+  test(
+    'refresh restores only this account offline and blocks writes',
+    () async {
+      final dir = await Directory.systemTemp.createTemp();
+      addTearDown(() => dir.delete(recursive: true));
+      bool online = true;
+      var writes = 0;
+      final client = MockClient((req) async {
+        expect(req.headers['Authorization'], 'Bearer test');
+        if (req.method != 'GET') writes++;
+        if (!online) throw http.ClientException('Offline');
+        return http.Response(
+          jsonEncode({
+            'data': {
+              'items': [deadline],
+              'total': 1,
+            },
+          }),
+          200,
+        );
+      });
+      LivePlanner store(String uid) => LivePlanner(
+        PlannerClient(
+          Uri.parse('https://example.org/api/v1/'),
+          client,
+          () async => 'test',
+        ),
+        DeadlineCache(uid, directory: () async => dir),
+        (_) {},
+      );
+      final first = store('one');
+      await first.refresh();
+      expect(first.tasks.single.priority, 'high');
+      online = false;
+      final second = store('one');
+      await second.refresh();
+      expect(second.offlineMode, isTrue);
+      expect(second.tasks.single.title, 'Real report');
+      second.toggleComplete('d1');
+      final other = store('two');
+      await other.refresh();
+      expect(other.tasks, isEmpty);
+      expect(writes, 0);
+    },
+  );
+  testWidgets('signed in planner tabs use account data, no sample entries', (
+    tester,
+  ) async {
+    final client = MockClient(
+      (req) async => http.Response(
+        jsonEncode({
+          'data': req.url.hasQuery
+              ? {
+                  'total': 1,
+                  'items': [deadline],
+                }
+              : [deadline],
+        }),
+        200,
+      ),
+    );
+    final api = PlannerClient(
+      Uri.parse('https://example.org/api/v1/'),
+      client,
+      () async => 'test',
+    );
+    final cache = _Cache();
+    final planner = LivePlanner(api, cache, (_) {})
+      ..offlineMode = false
+      ..items = [decodeTask(deadline, null)];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StudentShell(
+          planner: planner,
+          api: api,
+          cache: cache,
+          displayName: 'TSF',
+          profile: const Text('Profile details'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> tap(String label) async {
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('Tasks');
+    expect(find.text('Real report'), findsOneWidget);
+    expect(find.text('Library Book Return'), findsNothing);
+    await tap('Real report');
+    expect(find.text('Deadline Detail'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tap('Calendar');
+    await tap('Monthly');
+    expect(find.text('Real report'), findsOneWidget);
+    await tap('Alerts');
+    expect(find.text('Real report'), findsOneWidget);
+  });
+}
+
+class _Cache extends DeadlineCache {
+  _Cache() : super('one', directory: () async => Directory.systemTemp);
+  @override
+  Future<void> save(List<Deadline> entries) async {}
+}

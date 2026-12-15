@@ -1,0 +1,332 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:http/http.dart' as http;
+
+import '../../../../core/network/planner_client.dart';
+import '../../../../core/storage/deadline_cache.dart';
+import '../models/task_model.dart';
+import 'task_store.dart';
+import '../../../alerts/planner_reminders.dart';
+
+typedef PlannerRow = Map<String, dynamic>;
+
+Task decodeTask(PlannerRow r, String? photo) {
+  final routine = r['kind'] == 'routine';
+  TimeOfDay clock(String value) {
+    final parts = value.split(':');
+    return TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1]));
+  }
+
+  final date = routine
+      ? r['startDate']
+      : r['dueDate'] ?? r['dueAt'].toString().split('T').first;
+  final dates = Set<String>.from(r['completedDates'] ?? []);
+  final place = r['location'];
+  return Task(
+    id: r['id'],
+    title: r['title'],
+    description: r['description'],
+    type: r['kind'],
+    category: r['category'] ?? 'Study',
+    priority: r['priority'] ?? 'medium',
+    dueDate: DateTime.parse(date),
+    startTime: routine ? clock(r['startTime']) : null,
+    endTime: routine ? clock(r['endTime']) : null,
+    repeatRule: routine
+        ? ({
+            'none': 'never',
+            'weekly': 'weekdays',
+            'daily': 'daily',
+          }[r['repeat']])
+        : null,
+    repeatUntil: DateTime.tryParse(r['repeatUntil'] ?? ''),
+    weekdays: List<int>.from(r['weekdays'] ?? []),
+    completedDates: dates,
+    isCompleted: routine ? dates.contains(date) : r['isCompleted'] == true,
+    reminderMinutes: r['reminderMinutes'],
+    reminderEnabled: r['reminderMinutes'] != null,
+    facilityId: place?['facilityId'],
+    locationName: place?['name'],
+    latitude: (place?['latitude'] as num?)?.toDouble(),
+    longitude: (place?['longitude'] as num?)?.toDouble(),
+    photoPath: photo,
+    isSynced: true,
+  );
+}
+
+PlannerRow encodeTask(Task task) {
+  String clock(TimeOfDay value) => [
+    value.hour,
+    value.minute,
+  ].map((v) => v.toString().padLeft(2, '0')).join(':');
+  return {
+    'title': task.title,
+    'description': task.description,
+    'kind': task.type,
+    'priority': task.priority,
+    'category': task.category,
+    'reminderMinutes': task.reminderMinutes,
+    'location': task.locationName == null
+        ? null
+        : {
+            'name': task.locationName,
+            'facilityId': task.facilityId,
+            'latitude': task.latitude,
+            'longitude': task.longitude,
+          },
+    if (task.isDeadline)
+      'dueDate': Task.dateKey(task.dueDate)
+    else ...{
+      'startDate': Task.dateKey(task.dueDate),
+      'startTime': clock(task.startTime!),
+      'endTime': clock(task.endTime!),
+      'weekdays': task.weekdays,
+      'repeat':
+          {
+            'never': 'none',
+            'weekdays': 'weekly',
+            'daily': 'daily',
+          }[task.repeatRule] ??
+          'none',
+      'repeatUntil': task.repeatUntil == null
+          ? null
+          : Task.dateKey(task.repeatUntil!),
+    },
+  };
+}
+
+class LivePlanner extends TaskStore {
+  LivePlanner(this.api, this.cache, this.report) : super.empty() {
+    offlineMode = true;
+  }
+  final PlannerClient api;
+  final DeadlineCache cache;
+  final void Function(String) report;
+  bool busy = false, closed = false;
+
+  List<Task> items = [];
+
+  @override
+  List<Task> get tasks => List.unmodifiable(items);
+  @override
+  void dispose() {
+    closed = true;
+    PlannerReminders.replace([]).catchError((Object _) {});
+    super.dispose();
+  }
+
+  Future<Directory> folder() async {
+    final root = await cache.directory();
+    return Directory(
+      '${root.path}/planner-${base64Url.encode(utf8.encode(cache.uid))}',
+    ).create(recursive: true);
+  }
+
+  Future<void> applyRows(
+    List rows,
+    Directory root, {
+    required bool online,
+  }) async {
+    final next = <Task>[];
+
+    for (final row in rows) {
+      final id = row['photoId'] as String?;
+      String? path;
+      if (id != null) {
+        final file = File(
+          '${root.path}/${base64Url.encode(utf8.encode(id))}.img',
+        );
+        if (online && !await file.exists()) {
+          try {
+            final uri = api.baseUrl.resolve(
+              'photos/${Uri.encodeComponent(id)}',
+            );
+            final res = await api.client
+                .get(uri, headers: await api.headers(uri))
+                .timeout(const Duration(seconds: 12));
+            if (res.statusCode == 200) await file.writeAsBytes(res.bodyBytes);
+          } on Exception {
+            /* Keep the entry available while the photo is offline. */
+          }
+        }
+        path = file.path;
+      }
+      next.add(decodeTask(row, path));
+    }
+    items = next;
+  }
+
+  Future<void> refresh() => _run(null);
+  Future<void> _run(Future<void> Function()? change) async {
+    if (closed || busy || (offlineMode && change != null)) return;
+    busy = true;
+    notifyListeners();
+    bool saved = false;
+    try {
+      if (change != null) {
+        await change();
+        saved = true;
+      }
+      final root = await folder();
+      final rows = <dynamic>[];
+      for (int page = 1; ; page++) {
+        final result = await api.request(
+          'GET',
+          'planner?page=$page&pageSize=100',
+        );
+        final batch = result['items'] as List;
+        rows.addAll(batch);
+        if (rows.length >= result['total']) break;
+        if (batch.isEmpty) throw const FormatException('Missing entries');
+      }
+      if (closed) return;
+      await applyRows(rows, root, online: true);
+      offlineMode = false;
+
+      if (!closed) {
+        try {
+          await PlannerReminders.replace(items, ask: change != null);
+        } catch (_) {
+          report(
+            'Planner synced. Check notification permissions for reminders.',
+          );
+        }
+      }
+      try {
+        final tmp = File('${root.path}/data.tmp');
+        await tmp.writeAsString(jsonEncode(rows), flush: true);
+        await tmp.rename('${root.path}/data.json');
+      } on FileSystemException {
+        report('Offline copy could not be updated.');
+      }
+    } catch (e) {
+      if (closed) return;
+      if (e is ApiFailure && (e.status == 401 || e.status == 403)) {
+        items = [];
+        offlineMode = true;
+        await PlannerReminders.replace([]).catchError((Object _) {});
+        final file = File('${(await folder()).path}/data.json');
+        if (await file.exists()) await file.delete();
+        report('Access denied. Sign in again.');
+      } else if ((e is FirebaseAuthException &&
+              e.code == "network-request-failed") ||
+          e is SocketException ||
+          e is http.ClientException ||
+          e is TimeoutException) {
+        offlineMode = true;
+        try {
+          final root = await folder();
+          await applyRows(
+            jsonDecode(await File('${root.path}/data.json').readAsString()),
+            root,
+            online: false,
+          );
+        } on Exception {
+          items = [];
+        }
+        report(
+          saved
+              ? 'Saved. Refresh to see changes.'
+              : 'Offline. Showing saved tasks only.',
+        );
+      } else {
+        report(
+          saved
+              ? 'Saved. Refresh to see changes.'
+              : change == null
+              ? 'Could not load planner. Check the backend.'
+              : 'Could not confirm this change. Refresh and check the task.',
+        );
+      }
+    } finally {
+      busy = false;
+      if (!closed) notifyListeners();
+    }
+  }
+
+  Future<void> save(Task t, bool edit) async {
+    final body = encodeTask(t);
+    final path = t.photoPath;
+    if (path == null) {
+      body['photoId'] = null;
+    } else if (!edit ||
+        items.firstWhere((v) => v.id == t.id).photoPath != path) {
+      final file = File(path);
+      if (await file.length() > 5 * 1024 * 1024) {
+        throw const FormatException('Photo too large');
+      }
+      final bytes = await file.readAsBytes();
+      final uri = api.baseUrl.resolve('photos');
+      final upload = http.MultipartRequest('POST', uri)
+        ..headers.addAll(await api.headers(uri))
+        ..files.add(
+          http.MultipartFile.fromBytes(
+            'file',
+            bytes,
+            filename: 'photo',
+            contentType: http.MediaType(
+              'image',
+              bytes.first == 137 ? 'png' : 'jpeg',
+            ),
+          ),
+        );
+      final response = await api.client
+          .send(upload)
+          .timeout(const Duration(seconds: 25));
+      final payload = await response.stream.bytesToString();
+      if (response.statusCode != 201) throw ApiFailure(response.statusCode);
+      body['photoId'] = jsonDecode(payload)['data']['id'];
+    }
+    await api.request(
+      edit ? 'PATCH' : 'POST',
+      edit ? 'entries/${t.id}' : 'entries',
+      body,
+    );
+  }
+
+  @override
+  void addTask(Task task) {
+    _run(() => save(task, false));
+  }
+
+  @override
+  void updateTask(Task updated) {
+    _run(() => save(updated, true));
+  }
+
+  @override
+  void deleteTask(String id) {
+    _run(() async {
+      await api.request('DELETE', 'entries/$id');
+    });
+  }
+
+  @override
+  void toggleComplete(String id, {DateTime? date}) {
+    final task = items.firstWhere((t) => t.id == id);
+    final day = task.isRoutine && !task.isRepeatingRoutine
+        ? task.dueDate
+        : date ?? DateTime.now();
+    if (!task.canCompleteOn(day)) return;
+    _run(() async {
+      var target = 'entries/$id';
+      if (task.isRoutine) {
+        final key = Task.dateKey(day);
+        final result = await api.request(
+          'GET',
+          'routine-occurrences?from=$key&to=$key',
+        );
+        final row = (result['items'] as List).firstWhere(
+          (r) => r['entryId'] == id && r['date'] == key,
+        );
+        target = "routine-occurrences/${row['id']}";
+      }
+      await api.request('PUT', '$target/completion', {
+        'isCompleted': !task.isCompletedOn(day),
+      });
+    });
+  }
+}
