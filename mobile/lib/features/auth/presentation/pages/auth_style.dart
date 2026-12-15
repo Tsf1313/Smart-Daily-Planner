@@ -24,42 +24,42 @@ class LoginHeader extends StatelessWidget {
   const LoginHeader({super.key});
   @override
   Widget build(BuildContext context) => Container(
-    constraints: const BoxConstraints(minHeight: 260),
-    alignment: Alignment.center,
+    padding: EdgeInsets.symmetric(
+      horizontal: 20,
+      vertical: MediaQuery.sizeOf(context).height < 700 ? 22 : 40,
+    ),
     width: double.infinity,
     decoration: const BoxDecoration(
-      gradient: LinearGradient(
-        colors: [AppColors.gradientStart, AppColors.gradientEnd],
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-      ),
-      borderRadius: BorderRadius.vertical(bottom: Radius.circular(40)),
+      gradient: gradient,
+      borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
     ),
-    child: const SafeArea(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.task_alt, size: 60, color: Colors.white),
-          SizedBox(height: 12),
-          Text(
-            'SmartPlan',
-            style: TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
+    child: Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: .18),
+            borderRadius: BorderRadius.circular(18),
           ),
-          SizedBox(height: 4),
-          Text(
-            'Welcome Back 👋',
-            style: TextStyle(fontSize: 14, color: Colors.white70),
+          child: const Icon(
+            Icons.calendar_month_outlined,
+            size: 32,
+            color: Colors.white,
           ),
-          Text(
-            'Sign in to continue',
-            style: TextStyle(fontSize: 13, color: Colors.white54),
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          'Welcome Back 👋',
+          textAlign: TextAlign.center,
+          style: type(24, color: Colors.white, weight: FontWeight.bold),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Sign in to continue planning',
+          textAlign: TextAlign.center,
+          style: type(14, color: Colors.white),
+        ),
+      ],
     ),
   );
 }
@@ -92,13 +92,13 @@ class _AuthFieldState extends State<AuthField> {
       borderRadius: BorderRadius.circular(12),
       borderSide: const BorderSide(color: line, width: 1.4),
     );
-    const iconColor = Color(0xff94a3bb);
+    const iconColor = muted;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           widget.label,
-          style: type(11, color: muted, weight: FontWeight.bold),
+          style: type(12, color: ink, weight: FontWeight.w600),
         ),
         const SizedBox(height: 6),
         TextField(

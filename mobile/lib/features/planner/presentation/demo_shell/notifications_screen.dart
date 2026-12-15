@@ -1,3 +1,4 @@
+import '../../../../core/widgets/empty_state.dart';
 import '../../data/repositories/live_planner.dart';
 import '../../data/models/task_model.dart';
 import '../../../alerts/planner_reminders.dart';
@@ -49,7 +50,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           title: title,
           body: task.title,
           time: time,
-          tag: tag,
           icon: icon,
           color: color,
           open: () => Navigator.push(
@@ -115,7 +115,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       body: 'Submit Assignment Report is due in 1 hour!',
       time: '10 min ago',
       isRead: false,
-      tag: 'Reminder',
     ),
     _NotifItem(
       icon: Icons.warning_amber,
@@ -124,7 +123,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       body: 'Library Book Return was due yesterday.',
       time: '1 hour ago',
       isRead: false,
-      tag: 'Overdue',
     ),
     _NotifItem(
       icon: Icons.check_circle,
@@ -133,7 +131,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       body: 'Great job! You completed "Study for Midterm".',
       time: '2 hours ago',
       isRead: true,
-      tag: 'Complete',
     ),
     _NotifItem(
       icon: Icons.calendar_today,
@@ -142,7 +139,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       body: 'Lab Report is due tomorrow at 11:59 PM.',
       time: 'Yesterday',
       isRead: true,
-      tag: 'Deadline',
     ),
     _NotifItem(
       icon: Icons.alarm,
@@ -151,7 +147,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       body: 'Group Meeting starts in 30 minutes.',
       time: 'Yesterday',
       isRead: true,
-      tag: 'Reminder',
     ),
     _NotifItem(
       icon: Icons.info_outline,
@@ -160,7 +155,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       body: 'You completed 8 out of 12 tasks this week. Keep it up!',
       time: '3 days ago',
       isRead: true,
-      tag: 'Info',
     ),
   ];
 
@@ -182,18 +176,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               onPressed: planner.refresh,
               icon: const Icon(Icons.refresh),
             ),
-          if (unread > 0)
-            TextButton(
-              onPressed: () => setState(() {
-                for (var n in items) {
-                  mark(n);
-                }
-              }),
-              child: const Text(
-                'Mark all read',
-                style: TextStyle(color: AppColors.primary, fontSize: 13),
-              ),
-            ),
         ],
       ),
       body: items.isEmpty
@@ -206,19 +188,39 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
-                      vertical: 10,
+                      vertical: 2,
                     ),
                     decoration: BoxDecoration(
                       color: AppColors.primaryLight,
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Text(
-                      'You have $unread unread notification${unread > 1 ? 's' : ''}',
-                      style: const TextStyle(
-                        color: AppColors.primary,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
-                      ),
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          "You have $unread unread notification${unread > 1 ? 's' : ''}",
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.primaryDark,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => setState(() {
+                            for (var n in items) {
+                              mark(n);
+                            }
+                          }),
+                          child: const Text(
+                            'Mark all read',
+                            style: TextStyle(
+                              color: AppColors.primaryDark,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 Expanded(
@@ -248,23 +250,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     );
   }
 
-  Widget _buildEmpty() => const Center(
-    child: Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Icon(Icons.notifications_none, size: 64, color: AppColors.textHint),
-        SizedBox(height: 16),
-        Text(
-          'No notifications yet',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-        ),
-        SizedBox(height: 8),
-        Text(
-          "You're all caught up!",
-          style: TextStyle(color: AppColors.textSecondary),
-        ),
-      ],
-    ),
+  Widget _buildEmpty() => const EmptyState(
+    icon: Icons.notifications_none,
+    title: 'No notifications yet',
+    subtitle: 'Upcoming deadlines and reminders will appear here.',
   );
 }
 
@@ -274,7 +263,6 @@ class _NotifItem {
   final String title;
   final String body;
   final String time;
-  final String tag;
   final String? id;
   final VoidCallback? open;
   bool isRead;
@@ -285,7 +273,6 @@ class _NotifItem {
     required this.title,
     required this.body,
     required this.time,
-    required this.tag,
     this.id,
     this.open,
     this.isRead = false,
@@ -325,14 +312,12 @@ class _NotificationCard extends StatelessWidget {
           margin: const EdgeInsets.only(bottom: 10),
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: item.isRead
-                ? AppColors.surface
-                : AppColors.primaryLight.withValues(alpha: 0.5),
+            color: AppColors.surface,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
               color: item.isRead
                   ? const Color(0xFFE5E7EB)
-                  : AppColors.primary.withValues(alpha: 0.3),
+                  : AppColors.primary.withValues(alpha: 0.5),
             ),
             boxShadow: [
               BoxShadow(
@@ -358,38 +343,14 @@ class _NotificationCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            item.title,
-                            style: TextStyle(
-                              fontWeight: item.isRead
-                                  ? FontWeight.w500
-                                  : FontWeight.w700,
-                              fontSize: 14,
-                            ),
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: item.color.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            item.tag,
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: item.color,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
+                    Text(
+                      item.title,
+                      style: TextStyle(
+                        fontWeight: item.isRead
+                            ? FontWeight.w500
+                            : FontWeight.w700,
+                        fontSize: 15,
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -409,11 +370,13 @@ class _NotificationCard extends StatelessWidget {
                           color: AppColors.textHint,
                         ),
                         const SizedBox(width: 4),
-                        Text(
-                          item.time,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: AppColors.textHint,
+                        Flexible(
+                          child: Text(
+                            item.time,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: AppColors.textSecondary,
+                            ),
                           ),
                         ),
                         if (!item.isRead) ...[

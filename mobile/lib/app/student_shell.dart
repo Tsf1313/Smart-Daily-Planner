@@ -143,7 +143,17 @@ class _StudentShellState extends State<StudentShell> {
         items: [
           for (final item in destinations)
             BottomNavigationBarItem(
-              activeIcon: Icon(item.$2),
+              activeIcon: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 3,
+                ),
+                decoration: BoxDecoration(
+                  color: purple.withValues(alpha: .12),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Icon(item.$2),
+              ),
               icon: Icon(
                 planner == null
                     ? item.$2

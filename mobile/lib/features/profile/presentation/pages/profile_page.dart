@@ -173,7 +173,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: Column(
                   children: [
                     ListTile(
-                      leading: const Icon(Icons.person_outline, color: purple),
+                      leading: _profileIcon(Icons.person_outline, purple),
                       title: Text('Edit Profile', style: type(15)),
                       trailing: const Icon(Icons.chevron_right),
                       enabled: !widget.offline && !loading,
@@ -208,8 +208,15 @@ class _ProfilePageState extends State<ProfilePage> {
                     if (widget.planner != null) ...[
                       const Divider(height: 1, indent: 16, endIndent: 16),
                       ListTile(
-                        leading: const Icon(Icons.tune, color: purple),
+                        leading: _profileIcon(
+                          Icons.tune,
+                          const Color(0xff087f68),
+                        ),
                         title: Text('App Preferences', style: type(15)),
+                        subtitle: Text(
+                          'Reminders and calendar',
+                          style: type(12, color: muted),
+                        ),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: widget.planner!.preferencesReady
                             ? () => Navigator.push(
@@ -229,7 +236,10 @@ class _ProfilePageState extends State<ProfilePage> {
                         )) ...[
                       const Divider(height: 1, indent: 16, endIndent: 16),
                       ListTile(
-                        leading: const Icon(Icons.lock_outline, color: purple),
+                        leading: _profileIcon(
+                          Icons.lock_outline,
+                          const Color(0xff4f46e5),
+                        ),
                         title: Text('Reset Password', style: type(15)),
                         trailing: const Icon(Icons.chevron_right),
                         enabled: !widget.offline,
@@ -264,6 +274,15 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 }
+
+Widget _profileIcon(IconData icon, Color color) => Container(
+  padding: const EdgeInsets.all(9),
+  decoration: BoxDecoration(
+    color: color.withValues(alpha: 0.10),
+    borderRadius: BorderRadius.circular(12),
+  ),
+  child: Icon(icon, color: color, size: 21),
+);
 
 class _Avatar extends StatelessWidget {
   const _Avatar(this.name, this.photo);
@@ -423,12 +442,18 @@ class _EditProfilePageState extends State<EditProfilePage> {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: paper,
     appBar: AppBar(
-      backgroundColor: paper,
+      backgroundColor: Colors.white,
       foregroundColor: ink,
       title: Text('Edit Profile', style: type(18, weight: FontWeight.bold)),
     ),
+    bottomNavigationBar: SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+      child: AuthButton('Save Changes', busy ? null : submit),
+    ),
     body: SafeArea(
       child: ListView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: const EdgeInsets.all(22),
         children: [
           Center(
@@ -468,7 +493,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
               style: type(13, color: Colors.red.shade800),
             ),
           const SizedBox(height: 28),
-          Text('NAME', style: type(11, color: muted)),
+          Text('Name', style: type(14, weight: FontWeight.w600)),
           const SizedBox(height: 6),
           TextField(
             controller: controller,
@@ -476,6 +501,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
             maxLength: 100,
             textCapitalization: TextCapitalization.words,
             decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.person_outline, color: purple),
               hintText: 'Your full name',
               errorText: error,
               filled: true,
@@ -486,7 +512,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
               ),
             ),
           ),
-          Text('EMAIL', style: type(11, color: muted)),
+          Text('Email', style: type(14, weight: FontWeight.w600)),
           const SizedBox(height: 6),
           Container(
             padding: const EdgeInsets.all(16),
@@ -494,10 +520,21 @@ class _EditProfilePageState extends State<EditProfilePage> {
               color: Colors.white,
               borderRadius: BorderRadius.circular(14),
             ),
-            child: Text(widget.email, style: type(14, color: muted)),
+            child: Row(
+              children: [
+                const Icon(Icons.mail_outline, color: muted, size: 20),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(widget.email, style: type(14, color: muted)),
+                ),
+                const Tooltip(
+                  message: 'Sign-in email is read-only',
+                  child: Icon(Icons.lock_outline, size: 18, color: muted),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 26),
-          AuthButton('Save Changes', busy ? null : submit),
         ],
       ),
     ),

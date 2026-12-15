@@ -27,7 +27,7 @@ class PreferencesScreen extends StatelessWidget {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              _sectionHeader('NOTIFICATIONS & REMINDERS'),
+              _sectionHeader('Reminders'),
               _card(
                 children: [
                   SwitchListTile.adaptive(
@@ -41,7 +41,7 @@ class PreferencesScreen extends StatelessWidget {
                       ),
                     ),
                     subtitle: const Text(
-                      'Receive local alerts before deadlines & routines',
+                      'Get alerts before deadlines and routines.',
                       style: TextStyle(
                         fontSize: 12,
                         color: AppColors.textSecondary,
@@ -53,7 +53,7 @@ class PreferencesScreen extends StatelessWidget {
                   const Divider(height: 1),
                   ListTile(
                     title: const Text(
-                      'Default Reminder Time',
+                      'Default reminder',
                       style: TextStyle(
                         fontWeight: FontWeight.w600,
                         fontSize: 15,
@@ -69,6 +69,7 @@ class PreferencesScreen extends StatelessWidget {
                       ),
                     ),
                     trailing: DropdownButton<int?>(
+                      hint: const Text("Off"),
                       value: store.defaultReminderMinutes,
                       underline: const SizedBox(),
                       items: const [
@@ -95,7 +96,7 @@ class PreferencesScreen extends StatelessWidget {
               ),
               const SizedBox(height: 20),
 
-              _sectionHeader('CALENDAR'),
+              _sectionHeader('Calendar'),
               _card(
                 children: [
                   SwitchListTile.adaptive(
@@ -125,8 +126,25 @@ class PreferencesScreen extends StatelessWidget {
               const SizedBox(height: 20),
 
               if (planner != null)
-                const Text(
-                  'Saved for this account on this device. Default reminders apply to new tasks. The week setting applies to Daily and Weekly views.',
+                const Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.info_outline,
+                      size: 18,
+                      color: AppColors.primaryDark,
+                    ),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Saved for this account on this device. The default reminder applies to new tasks only.',
+                        style: TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  ],
                 )
               else ...[
                 _sectionHeader('OFFLINE & STORAGE'),
@@ -194,10 +212,9 @@ class PreferencesScreen extends StatelessWidget {
       child: Text(
         title,
         style: const TextStyle(
-          fontSize: 11,
+          fontSize: 16,
           fontWeight: FontWeight.w700,
-          color: AppColors.textSecondary,
-          letterSpacing: 0.8,
+          color: AppColors.textPrimary,
         ),
       ),
     );

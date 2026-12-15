@@ -1,3 +1,5 @@
+import '../../../../app/app_theme.dart';
+
 import 'dart:async';
 
 import 'package:flutter_map/flutter_map.dart';
@@ -20,8 +22,10 @@ class MapPinPage extends StatefulWidget {
     this.longitude,
     this.initialName,
     this.initialId,
+    this.tileProvider,
   });
   final PlannerClient api;
+  final TileProvider? tileProvider;
   final bool locateOnOpen;
   final double? latitude, longitude;
   final String? initialName, initialId;
@@ -154,7 +158,7 @@ class _MapPinPageState extends State<MapPinPage> {
         status(
           external
               ? 'No named places found within 1 km. You can name this pin.'
-              : 'No registered facilities within 5 km. Try OpenStreetMap below.',
+              : 'No registered facilities within 5 km. Try Places below.',
         );
         return;
       }
@@ -181,6 +185,7 @@ class _MapPinPageState extends State<MapPinPage> {
                           child: TextField(
                             decoration: InputDecoration(
                               labelText: title,
+                              hintText: "Search nearby places",
                               prefixIcon: const Icon(Icons.search),
                             ),
                             onChanged: (v) =>
@@ -195,7 +200,13 @@ class _MapPinPageState extends State<MapPinPage> {
                       SliverList.builder(
                         itemCount: rows.length,
                         itemBuilder: (_, i) => ListTile(
+                          leading: const CircleAvatar(
+                            backgroundColor: AppColors.primaryLight,
+                            foregroundColor: AppColors.primaryDark,
+                            child: Icon(Icons.location_on_outlined),
+                          ),
                           title: Text(rows[i].pin.name),
+                          trailing: const Icon(Icons.chevron_right),
                           subtitle: Text(
                             '${rows[i].meters.round()} m from search point',
                           ),
@@ -231,7 +242,7 @@ class _MapPinPageState extends State<MapPinPage> {
     final pin = selected;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Select location'),
+        title: const Text('Select Location'),
         actions: [
           IconButton(
             tooltip: 'Use current location',
@@ -241,121 +252,192 @@ class _MapPinPageState extends State<MapPinPage> {
         ],
       ),
       body: SafeArea(
-        child: Column(
-          children: [
-            if (busy) const LinearProgressIndicator(),
-            Padding(padding: const EdgeInsets.all(8), child: Text(message)),
-            Expanded(
-              child: FlutterMap(
-                mapController: map,
-                options: MapOptions(
-                  initialCenter: pin?.point ?? const LatLng(2.32, 111.84),
-                  initialZoom: pin == null ? 13 : 16,
-                  onTap: (_, p) => select((
-                    id: null,
-                    name: '',
-                    point: LatLng(
-                      p.latitude.clamp(-90, 90).toDouble(),
-                      (p.longitude + 180) % 360 - 180,
-                    ),
-                  ), move: false),
-                ),
-                children: [
-                  TileLayer(
-                    urlTemplate:
-                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                    userAgentPackageName: 'com.group4.smart_daily_planner',
-                  ),
-                  MarkerLayer(
-                    markers: [
-                      if (gps != null)
-                        Marker(
-                          point: gps!,
-                          child: const Icon(
-                            Icons.my_location,
-                            color: Colors.blue,
-                          ),
-                        ),
-                      if (pin != null && pin.point != gps)
-                        Marker(
-                          point: pin.point,
-                          alignment: Alignment.topCenter,
-                          width: 40,
-                          height: 40,
-                          child: const Icon(
-                            Icons.location_pin,
-                            size: 40,
-                            color: Colors.red,
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SimpleAttributionWidget(
-                    source: Text('OpenStreetMap contributors'),
-                  ),
-                ],
-              ),
-            ),
-            if (MediaQuery.viewInsetsOf(context).bottom == 0) ...[
-              if (gps != null)
-                Text(
-                  'Device GPS ±${accuracy!.round()} m · ${gps!.latitude.toStringAsFixed(5)}, ${gps!.longitude.toStringAsFixed(5)}',
-                  style: const TextStyle(fontSize: 12),
-                ),
-              Wrap(
-                children: [
-                  TextButton(
-                    onPressed: pin == null || busy
-                        ? null
-                        : () => search(pin.point, false),
-                    child: const Text('Facilities · 5 km'),
-                  ),
-                  TextButton(
-                    onPressed: pin == null || busy
-                        ? null
-                        : () => search(pin.point, true),
-                    child: const Text('OpenStreetMap · 1 km'),
-                  ),
-                ],
-              ),
-              const Text(
-                'OpenStreetMap search shares the rounded pin with Overpass.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11),
-              ),
-            ],
-            Padding(
-              padding: const EdgeInsets.all(12),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+            return SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
               child: Column(
                 children: [
-                  TextField(
-                    controller: name,
-                    maxLength: 150,
-                    decoration: const InputDecoration(
-                      labelText: 'Location name',
-                      hintText: 'Enter a place or address',
-                      counterText: '',
+                  if (busy) const LinearProgressIndicator(),
+                  if (!typing)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          message,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
                     ),
-                    onChanged: (_) => name.manualEdit(),
+                  SizedBox(
+                    key: const ValueKey('location-map'),
+                    height: typing
+                        ? 150
+                        : (box.maxHeight - 320).clamp(196.0, 540.0),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: FlutterMap(
+                        mapController: map,
+                        options: MapOptions(
+                          initialCenter:
+                              pin?.point ?? const LatLng(2.32, 111.84),
+                          initialZoom: pin == null ? 13 : 16,
+                          onTap: (_, p) => select((
+                            id: null,
+                            name: '',
+                            point: LatLng(
+                              p.latitude.clamp(-90, 90).toDouble(),
+                              (p.longitude + 180) % 360 - 180,
+                            ),
+                          ), move: false),
+                        ),
+                        children: [
+                          TileLayer(
+                            tileProvider: widget.tileProvider,
+                            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                            userAgentPackageName:
+                                'com.group4.smart_daily_planner',
+                          ),
+                          MarkerLayer(
+                            markers: [
+                              if (gps != null)
+                                Marker(
+                                  point: gps!,
+                                  child: const Icon(
+                                    Icons.my_location,
+                                    color: Colors.blue,
+                                  ),
+                                ),
+                              if (pin != null && pin.point != gps)
+                                Marker(
+                                  point: pin.point,
+                                  alignment: Alignment.topCenter,
+                                  width: 40,
+                                  height: 40,
+                                  child: const Icon(
+                                    Icons.location_pin,
+                                    size: 40,
+                                    color: Colors.red,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const Align(
+                            alignment: Alignment.bottomRight,
+                            child: ColoredBox(
+                              color: Colors.white,
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                child: Text(
+                                  'flutter_map | © OpenStreetMap contributors',
+                                  textAlign: TextAlign.end,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 8),
-                  ListenableBuilder(
-                    listenable: name,
-                    builder: (_, _) => ElevatedButton(
-                      onPressed: pin == null || name.text.trim().isEmpty
-                          ? null
-                          : () => Navigator.pop<MapPin>(context, (
-                              name: name.text.trim(),
-                              point: pin.point,
-                              id: pin.name == name.text.trim() ? pin.id : null,
-                            )),
-                      child: const Text('Confirm location'),
+                  const SizedBox(height: 10),
+                  if (!typing) ...[
+                    if (gps != null)
+                      Text(
+                        'GPS accuracy ±${accuracy!.round()} m',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        FilledButton.tonalIcon(
+                          icon: const Icon(Icons.school_outlined, size: 18),
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                          ),
+                          onPressed: pin == null || busy
+                              ? null
+                              : () => search(pin.point, false),
+                          label: const Text('Facilities · 5 km'),
+                        ),
+                        FilledButton.tonalIcon(
+                          icon: const Icon(Icons.search, size: 18),
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                          ),
+                          onPressed: pin == null || busy
+                              ? null
+                              : () => search(pin.point, true),
+                          label: const Text('Places · 1 km'),
+                        ),
+                      ],
+                    ),
+                    const Text(
+                      'Searching Places shares your rounded pin with Overpass for OpenStreetMap results.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                  Padding(
+                    key: const ValueKey('location-input'),
+                    padding: const EdgeInsets.only(top: 14),
+                    child: Column(
+                      children: [
+                        TextField(
+                          controller: name,
+                          maxLength: 150,
+                          decoration: const InputDecoration(
+                            prefixIcon: Icon(
+                              Icons.location_on_outlined,
+                              color: AppColors.primary,
+                            ),
+                            labelText: 'Location name',
+                            hintText: 'Enter a place or address',
+                            counterText: '',
+                          ),
+                          onChanged: (_) => name.manualEdit(),
+                        ),
+                        const SizedBox(height: 8),
+                        ListenableBuilder(
+                          listenable: name,
+                          builder: (_, _) => ElevatedButton(
+                            onPressed: pin == null || name.text.trim().isEmpty
+                                ? null
+                                : () => Navigator.pop<MapPin>(context, (
+                                    name: name.text.trim(),
+                                    point: pin.point,
+                                    id: pin.name == name.text.trim()
+                                        ? pin.id
+                                        : null,
+                                  )),
+                            child: const Text('Confirm Location'),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
-            ),
-          ],
+            );
+          },
         ),
       ),
     );

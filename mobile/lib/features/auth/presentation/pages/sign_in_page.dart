@@ -211,6 +211,7 @@ class _SignInPageState extends State<SignInPage> {
       body: SafeArea(
         child: SingleChildScrollView(
           key: ValueKey(page),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           child: AbsorbPointer(
             absorbing: busy,
             child: Column(
@@ -223,7 +224,7 @@ class _SignInPageState extends State<SignInPage> {
                     decoration: const BoxDecoration(
                       gradient: gradient,
                       borderRadius: BorderRadius.vertical(
-                        bottom: Radius.circular(36),
+                        bottom: Radius.circular(32),
                       ),
                     ),
                     child: Column(
@@ -248,18 +249,13 @@ class _SignInPageState extends State<SignInPage> {
                         ),
                         Text(
                           'Join SmartPlan and start planning smarter',
-                          style: type(13, color: Colors.white70),
+                          style: type(13, color: Colors.white),
                         ),
                       ],
                     ),
                   ),
                 Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    reset ? 20 : 24,
-                    login ? 24 : 12,
-                    reset ? 20 : 24,
-                    16,
-                  ),
+                  padding: EdgeInsets.fromLTRB(20, login ? 24 : 12, 20, 16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -312,9 +308,9 @@ class _SignInPageState extends State<SignInPage> {
                           style: type(20, weight: FontWeight.bold),
                         ),
                         Text(
-                          "Enter your registered email and we'll\nsend you a reset link.",
+                          "Enter your registered email and we'll send you a reset link.",
                           textAlign: TextAlign.center,
-                          style: type(12, color: muted),
+                          style: type(14, color: muted),
                         ),
                         const SizedBox(height: 16),
                       ],
@@ -380,8 +376,13 @@ class _SignInPageState extends State<SignInPage> {
                         const SizedBox(height: 16),
                       ],
                       if (error != null)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xffffe9ee),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          padding: const EdgeInsets.all(12),
                           child: Text(
                             error!,
                             style: type(13, color: Colors.red.shade800),
@@ -400,38 +401,36 @@ class _SignInPageState extends State<SignInPage> {
                         busy ? null : () => submit(),
                       ),
                       if (login) ...[
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          child: Row(
-                            children: [
-                              const Expanded(child: Divider(color: line)),
-                              Text('   OR   ', style: type(11, color: muted)),
-                              const Expanded(child: Divider(color: line)),
-                            ],
-                          ),
-                        ),
-                        Tooltip(
-                          message: clientId.isEmpty
-                              ? 'Google sign-in is not configured'
-                              : 'Sign in with Google',
-                          child: OutlinedButton.icon(
-                            onPressed: clientId.isEmpty
-                                ? null
-                                : () => submit(google: true),
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size.fromHeight(48),
-                              side: const BorderSide(color: line),
+                        if (clientId.isNotEmpty) ...[
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            child: Row(
+                              children: [
+                                const Expanded(child: Divider(color: line)),
+                                Text('   OR   ', style: type(11, color: muted)),
+                                const Expanded(child: Divider(color: line)),
+                              ],
                             ),
-                            icon: const Text(
-                              'G',
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
+                          ),
+                          Tooltip(
+                            message: 'Sign in with Google',
+                            child: OutlinedButton.icon(
+                              onPressed: () => submit(google: true),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size.fromHeight(48),
+                                side: const BorderSide(color: line),
                               ),
+                              icon: const Text(
+                                'G',
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              label: const Text('Continue with Google'),
                             ),
-                            label: const Text('Continue with Google'),
                           ),
-                        ),
+                        ],
                         link(
                           'Sign Up',
                           _Page.register,

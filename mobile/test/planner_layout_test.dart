@@ -1,3 +1,14 @@
+import 'dart:convert';
+
+import 'package:flutter_map/flutter_map.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:smart_daily_planner/core/network/planner_client.dart';
+import 'package:smart_daily_planner/features/locations/presentation/pages/map_pin_page.dart';
+import 'package:smart_daily_planner/features/auth/presentation/pages/sign_in_page.dart';
+import 'package:smart_daily_planner/features/planner/presentation/demo_shell/notifications_screen.dart';
+import 'package:smart_daily_planner/features/planner/presentation/demo_shell/preferences_screen.dart';
+import 'package:smart_daily_planner/features/profile/presentation/pages/profile_page.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -96,6 +107,92 @@ void main() {
     await tester.tap(find.text('Routine Activity'));
     await tester.pumpAndSettle();
     expect(find.text('Save Routine Activity').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Alerts keep read actions accessible on a small phone', (
+    tester,
+  ) async {
+    await show(tester, const NotificationsScreen());
+    await tester.tap(find.text('Mark all read'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mark all read'), findsNothing);
+    expect(find.text('Task Reminder'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('Preferences remain readable with reminder controls disabled', (
+    tester,
+  ) async {
+    final store = TaskStore.empty();
+    await show(tester, PreferencesScreen(planner: store));
+    await tester.tap(find.text('Task Reminders'));
+    await tester.pumpAndSettle();
+    expect(store.notificationsEnabled, isFalse);
+    expect(find.text('Start Week on Monday'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('Long account email and Save Changes fit on a small phone', (
+    tester,
+  ) async {
+    const email =
+        'longstudentemailaddressfortesting123456789@students.example.org';
+    await show(
+      tester,
+      EditProfilePage(name: 'Test', email: email, save: (_) async {}),
+    );
+    expect(find.text(email), findsOneWidget);
+    expect(find.text('Save Changes').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('Login opens the reset form on a small phone', (tester) async {
+    await show(tester, const SignInPage());
+    expect(find.text('Welcome Back 👋'), findsOneWidget);
+    await tester.ensureVisible(find.text('Forgot Password?'));
+    await tester.tap(find.text('Forgot Password?'));
+    await tester.pumpAndSettle();
+    expect(find.text('Send Reset Link').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Map keeps the saved pin and name while the keyboard opens', (
+    tester,
+  ) async {
+    final client = MockClient(
+      (_) async => http.Response.bytes(
+        base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        ),
+        200,
+        headers: {'content-type': 'image/png'},
+      ),
+    );
+    await show(
+      tester,
+      MapPinPage(
+        api: PlannerClient(
+          Uri.parse('https://example.org'),
+          client,
+          () async => null,
+        ),
+        locateOnOpen: false,
+        latitude: 2.31,
+        longitude: 111.84,
+        initialName: 'Library',
+        tileProvider: NetworkTileProvider(httpClient: client),
+      ),
+    );
+    final map = tester.element(find.byType(FlutterMap));
+    await tester.enterText(find.byType(TextField), 'Science Library');
+    addTearDown(tester.view.resetViewInsets);
+    tester.view.viewInsets = FakeViewPadding(
+      bottom: 240 * tester.view.devicePixelRatio,
+    );
+    await tester.pumpAndSettle();
+    expect(tester.element(find.byType(FlutterMap)), same(map));
+    expect(find.text('Science Library'), findsOneWidget);
+    await tester.ensureVisible(find.text('Confirm Location'));
+    await tester.pumpAndSettle();
+    expect(find.text('Confirm Location').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
