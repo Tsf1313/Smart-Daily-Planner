@@ -25,7 +25,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   List<_NotifItem> liveItems(LivePlanner planner) {
-    final now = DateTime.now();
+    final now = malaysiaNow();
+    final reminders = nextPerTask(planner.tasks, now);
+    final withReminder = reminders.map((r) => r.task.id ?? r.task).toSet();
     final result = <_NotifItem>[];
     void add(
       Task task,
@@ -63,7 +65,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
 
     for (final t in planner.tasks) {
-      if (!t.isDeadline || t.isCompleted) continue;
+      if (!t.isDeadline || t.isCompleted || withReminder.contains(t.id ?? t)) {
+        continue;
+      }
       if (t.overdueAt(now)) {
         add(
           t,
@@ -87,7 +91,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         );
       }
     }
-    for (final r in upcomingReminders(planner.tasks, now)) {
+    for (final r in reminders) {
       add(
         r.task,
         r.at.add(Duration(minutes: r.task.reminderMinutes!)),

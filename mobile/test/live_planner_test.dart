@@ -27,6 +27,30 @@ void main() {
     'category': 'Assignment',
     'isCompleted': false,
   };
+  test(
+    'daily schedule has one inbox card per task and one alarm per occurrence',
+    () {
+      final day = DateTime(2026, 12, 15, 7);
+      final routine = decodeTask({
+        'id': 'r',
+        'title': 'Reading',
+        'kind': 'routine',
+        'startDate': '2026-12-15',
+        'repeat': 'daily',
+        'startTime': '08:00',
+        'endTime': '09:00',
+        'reminderMinutes': 15,
+      }, null);
+      final tasks = [routine, routine];
+      expect(upcomingReminders(tasks, day), hasLength(31));
+      expect(nextPerTask(tasks, day).single.at, DateTime(2026, 12, 15, 7, 45));
+      expect(
+        nextPerTask(tasks, DateTime(2026, 12, 15, 8)).single.at,
+        DateTime(2026, 12, 16, 7, 45),
+      );
+      expect(malaysiaNow(DateTime.utc(2026, 12, 14, 23)), day);
+    },
+  );
   test('weekly reminder only on scheduled, unfinished days', () {
     final t = decodeTask({
       'id': 'r1',
@@ -148,6 +172,30 @@ void main() {
     await tap('Monthly');
     expect(find.text('Real report'), findsOneWidget);
     await tap('Alerts');
+    final tomorrow = model.Task.dateKey(
+      malaysiaNow().add(const Duration(days: 1)),
+    );
+    planner.items = [
+      decodeTask({
+        ...deadline,
+        'dueDate': tomorrow,
+        'reminderMinutes': 15,
+      }, null),
+      decodeTask({
+        'id': 'reading',
+        'title': 'Reading',
+        'kind': 'routine',
+        'startDate': tomorrow,
+        'repeat': 'daily',
+        'startTime': '08:00',
+        'endTime': '09:00',
+        'reminderMinutes': 15,
+      }, null),
+    ];
+    await tap('Home');
+    await tap('Alerts');
+    expect(find.text('Reading'), findsOneWidget);
+    expect(find.text('You have 2 unread notifications'), findsOneWidget);
     await tap('Mark all read');
     expect(find.text('Mark all read'), findsNothing);
     expect(find.text('Weekly Summary'), findsNothing);

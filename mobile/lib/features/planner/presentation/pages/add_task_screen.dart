@@ -1,4 +1,8 @@
 import 'dart:io';
+import 'dart:async';
+
+import '../../../../core/network/planner_client.dart';
+import '../../../locations/presentation/pages/map_pin_page.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
@@ -656,7 +660,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
 
   Widget _buildLocationPicker() {
     return GestureDetector(
-      onTap: _pickLocation,
+      onTap: _searching ? null : _pickLocation,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: BoxDecoration(
@@ -674,7 +678,9 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                _locationName ?? 'Attach Location',
+                _searching
+                    ? 'Finding nearby facilities…'
+                    : _locationName ?? 'Attach Location',
                 style: TextStyle(
                   fontSize: 14,
                   color: _locationName != null
@@ -810,23 +816,82 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
     }
   }
 
+  bool _searching = false;
+  Future<void> _pin({String? reason, Position? position}) async {
+    if (!mounted) return;
+    final pin = await Navigator.push<MapPin>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MapPinPage(
+          reason: reason,
+          latitude: _latitude ?? position?.latitude,
+          longitude: _longitude ?? position?.longitude,
+        ),
+      ),
+    );
+    if (!mounted || pin == null) return;
+    setState(() {
+      _facilityId = null;
+      _locationName = pin.name;
+      _latitude = pin.point.latitude;
+      _longitude = pin.point.longitude;
+    });
+  }
+
   Future<void> _pickLocation() async {
     final store = widget.store;
     if (store is LivePlanner) {
+      final nearby = await showModalBottomSheet<bool>(
+        context: context,
+        builder: (ctx) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.add_location_alt_outlined),
+                title: const Text('Pin on map'),
+                subtitle: const Text('Choose a place without using GPS'),
+                onTap: () => Navigator.pop(ctx, false),
+              ),
+              ListTile(
+                leading: const Icon(Icons.my_location),
+                title: const Text('Nearby facilities'),
+                subtitle: const Text('Search within 5 km using GPS'),
+                onTap: () => Navigator.pop(ctx, true),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (!mounted || nearby == null) return;
+      if (!nearby) {
+        await _pin();
+        return;
+      }
+      if (_searching) return;
+      setState(() => _searching = true);
       try {
+        if (!await Geolocator.isLocationServiceEnabled()) {
+          await _pin(reason: 'GPS is off. Tap the map to choose a location.');
+          return;
+        }
         var permission = await Geolocator.checkPermission();
         if (permission == LocationPermission.denied) {
           permission = await Geolocator.requestPermission();
         }
         if (permission != LocationPermission.always &&
             permission != LocationPermission.whileInUse) {
-          throw const FormatException('Permission required');
+          await _pin(
+            reason: 'Location access is off. Choose a pin or allow location in Android settings.',
+          );
+          return;
         }
         final pos = await Geolocator.getCurrentPosition(
           locationSettings: const LocationSettings(
-            timeLimit: Duration(seconds: 15),
+            timeLimit: Duration(seconds: 12),
           ),
         );
+        if (!mounted) return;
         final result = await store.api.request(
           'GET',
           'facilities?latitude=${pos.latitude}&longitude=${pos.longitude}',
@@ -844,6 +909,14 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
           distances[id] = (row['distanceMeters'] as num).toDouble();
         }
         if (!mounted) return;
+        if (choices.isEmpty) {
+          await _pin(
+            reason:
+                'No active facilities within 5 km. Tap the map to add a pin.',
+            position: pos,
+          );
+          return;
+        }
         final selected = await Navigator.push<live.SelectedFacility>(
           context,
           MaterialPageRoute(
@@ -862,16 +935,20 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
             _longitude = points[selected.id]!.longitude;
           });
         }
-      } on Exception {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Could not load nearby facilities. Check GPS, permissions and connection.',
-              ),
-            ),
-          );
-        }
+      } on TimeoutException {
+        await _pin(reason: 'Location search timed out. Choose a pin instead.');
+      } on ApiFailure catch (e) {
+        await _pin(
+          reason:
+              'Facility search failed (HTTP ${e.status}). Choose a pin instead.',
+        );
+      } on Exception catch (e) {
+        await _pin(
+          reason:
+              'Location search unavailable (${e.runtimeType}). Tap the map to choose a pin.',
+        );
+      } finally {
+        if (mounted) setState(() => _searching = false);
       }
       return;
     }

@@ -189,9 +189,11 @@ class LivePlanner extends TaskStore {
       if (!closed) {
         try {
           await PlannerReminders.replace(items, ask: change != null);
-        } catch (_) {
+        } catch (e) {
           report(
-            'Planner synced. Check notification permissions for reminders.',
+            e is StateError && e.message == 'Notifications disabled'
+                ? 'Planner saved. Allow notifications in Android settings for reminders.'
+                : 'Planner saved. Reminder scheduling failed (${e.runtimeType}). Refresh to retry.',
           );
         }
       }

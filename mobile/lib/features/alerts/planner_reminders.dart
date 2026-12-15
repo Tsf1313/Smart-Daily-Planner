@@ -7,8 +7,32 @@ import 'package:timezone/timezone.dart' as tz;
 import '../planner/data/models/task_model.dart';
 
 typedef Reminder = ({DateTime at, Task task});
+// Planner clock fields represent Malaysian wall time, even on an emulator set to UTC.
+DateTime malaysiaNow([DateTime? instant]) {
+  final wall = (instant ?? DateTime.now()).toUtc().add(
+    const Duration(hours: 8),
+  );
+  return DateTime(
+    wall.year,
+    wall.month,
+    wall.day,
+    wall.hour,
+    wall.minute,
+    wall.second,
+  );
+}
+
+List<Reminder> nextPerTask(List<Task> tasks, DateTime now) {
+  final seen = <Object>{};
+  return upcomingReminders(
+    tasks,
+    now,
+  ).where((r) => seen.add(r.task.id ?? r.task)).toList();
+}
+
 List<Reminder> upcomingReminders(List<Task> tasks, DateTime now) {
   final result = <Reminder>[];
+  final seen = <(Object, DateTime)>{};
   for (final t in tasks) {
     final minutes = t.reminderMinutes;
     if (minutes == null) continue;
@@ -22,7 +46,9 @@ List<Reminder> upcomingReminders(List<Task> tasks, DateTime now) {
         t.startTime?.hour ?? 23,
         t.startTime?.minute ?? 59,
       ).subtract(Duration(minutes: minutes));
-      if (at.isAfter(now)) result.add((at: at, task: t));
+      if (at.isAfter(now) && seen.add((t.id ?? t, at))) {
+        result.add((at: at, task: t));
+      }
     }
   }
   return result..sort((a, b) => a.at.compareTo(b.at));
@@ -49,7 +75,7 @@ class PlannerReminders {
       for (final request in await plugin.pendingNotificationRequests()) {
         if (request.payload == 'planner') await plugin.cancel(id: request.id);
       }
-      final reminders = upcomingReminders(tasks, DateTime.now());
+      final reminders = upcomingReminders(tasks, malaysiaNow());
       if (reminders.isEmpty) return;
       final android = plugin
           .resolvePlatformSpecificImplementation<
@@ -66,6 +92,7 @@ class PlannerReminders {
       for (final reminder in reminders.take(60)) {
         final t = reminder.task;
         final d = reminder.at;
+        if (!d.isAfter(malaysiaNow())) continue;
         await plugin.zonedSchedule(
           id: id++,
           payload: 'planner',

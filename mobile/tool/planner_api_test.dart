@@ -51,6 +51,9 @@ void main() {
       final day = DateTime.now().add(const Duration(days: 2));
       final task = Task(
         title: 'Report',
+        locationName: 'Library pin',
+        latitude: 2.32,
+        longitude: 111.84,
         category: 'Assignment',
         priority: 'high',
         dueDate: day,
@@ -61,6 +64,10 @@ void main() {
       store.updateTask(store.tasks.single.copyWith(title: 'Changed'));
       await settle();
       expect(store.tasks.single.title, 'Changed');
+      expect(store.tasks.single.locationName, 'Library pin');
+      expect(store.tasks.single.facilityId, isNull);
+      expect(store.tasks.single.latitude, 2.32);
+      expect(store.tasks.single.longitude, 111.84);
       store.toggleComplete(id);
       await settle();
       expect(store.tasks.single.isCompleted, isTrue);
