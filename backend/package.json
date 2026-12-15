@@ -7,6 +7,7 @@
   "scripts": {
     "start": "node src/server.js",
     "test": "node --test",
+    "db:check": "node -r dotenv/config src/check-database.js",
     "migrate": "node -r dotenv/config src/migrate.js",
     "seed": "node -r dotenv/config src/seed.js"
   },

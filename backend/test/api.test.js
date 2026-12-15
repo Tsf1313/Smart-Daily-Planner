@@ -361,3 +361,38 @@ test("task photos stay private on download, creation and edit", async (t) => {
   assert.equal((await request(base, "PATCH", url, { headers, body: { photoId } })).response.status, 404);
   assert.equal((await request(base, "GET", url, { headers })).body.data.photoId, null);
 });
+
+test("account settings, alerts and aggregate statistics respect user boundaries", async t => {
+  const { base, server, store } = await startApp();
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const call = (method, path, body, user = "student") =>
+    request(base, method, "/api/v1/" + path, { headers: { Authorization: "Bearer " + user }, body });
+  const settings = { enabled: false, monday: false, minutes: 30 };
+  assert.equal((await call("PUT", "me/preferences", { ...settings, minutes: 45 })).response.status, 400);
+  assert.equal((await call("PUT", "me/preferences", settings)).response.status, 200);
+  const dueDate = new Date(Date.now() + 28800000).toISOString().slice(0, 10);
+  const created = await call("POST", "entries", { title: "Private", kind: "deadline", dueDate });
+  const id = created.body.data.id;
+  const key = "Deadline:" + id + ":" + dueDate + "T00:00";
+  const batch = { keys: [key, key], dismiss: true };
+  assert.equal((await call("PUT", "me/notifications", batch, "student-b")).response.status, 404);
+  assert.equal((await call("PUT", "me/notifications", { keys: ["bad"], dismiss: false })).response.status, 400);
+  assert.equal((await call("PUT", "me/notifications", batch)).response.status, 200);
+  await call("PUT", "me/notifications", { keys: [key], dismiss: false });
+  assert.deepEqual((await call("GET", "planner?includeState=1")).body.data.accountState,
+    { preferences: settings, alerts: [{ key, dismissed: true }] });
+  assert.deepEqual((await call("GET", "me/state", undefined, "student-b")).body.data,
+    { preferences: null, alerts: [] });
+  const admin = await store.getOrCreateProfile({ firebaseUid: "admin-firebase" });
+  store.profiles.get(admin.id).role = "super_admin";
+  await call("POST", "entries", { title: "Late", kind: "deadline", dueDate: "2020-01-01" });
+  for (const path of ["admin/statistics", "admin/statistics/users", "admin/statistics/tasks"]) {
+    assert.equal((await call("GET", path)).response.status, 403);
+    assert.equal((await call("GET", path, undefined, "admin")).response.status, 200);
+  }
+  const summary = (await call("GET", "admin/statistics", undefined, "admin")).body.data;
+  assert.deepEqual(summary.tasks.today, { completed: 0, pending: 1 });
+  assert.equal(summary.tasks.total, 2);
+  assert.equal(summary.users.total, 2);
+  assert.ok(!JSON.stringify(summary).includes("Private"));
+});

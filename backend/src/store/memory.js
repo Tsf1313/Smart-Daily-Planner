@@ -23,6 +23,8 @@ class MemoryStore {
     this.profiles = new Map();
     this.entries = new Map();
     this.occurrences = new Map();
+    this.settings = new Map();
+    this.history = new Map();
     this.photos = new Map();
     this.avatars = new Map();
     this.actions = [];
@@ -38,6 +40,42 @@ class MemoryStore {
         updatedAt: new Date().toISOString(),
       }],
     ]);
+  }
+
+  async accountState(owner) {
+    return { preferences: this.settings.get(owner) ?? null,
+      alerts: [...(this.history.get(owner) ?? [])].map(([key, dismissed]) => ({ key, dismissed })) };
+  }
+
+  async savePreferences(owner, p) {
+    this.settings.set(owner, p);
+  }
+
+  async markAlerts(owner, alerts, dismiss) {
+    if (alerts.some(a => this.entries.get(a.id)?.ownerId !== owner)) return false;
+    const history = this.history.get(owner) ?? new Map();
+    for (const a of alerts) history.set(a.key, dismiss || history.get(a.key) === true);
+    this.history.set(owner, history);
+    return true;
+  }
+
+  async statistics() {
+    const students = [...this.profiles.values()].filter(p => p.role === "student");
+    const active = students.filter(p => p.status === "active").length;
+    const entries = [...this.entries.values()];
+    const deadlines = entries.filter(e => e.kind === "deadline");
+    const day = malaysiaToday();
+    const scheduled = [
+      ...deadlines.filter(e => e.dueAt.slice(0, 10) === day),
+      ...[...this.occurrences.values()].filter(o => o.date === day && (o.isCompleted || Date.parse(o.endAt) >= Date.now())),
+    ];
+    const completed = scheduled.filter(e => e.isCompleted).length;
+    return {
+      users: { total: students.length, active, suspended: students.length - active },
+      facilities: { total: this.facilities.size, active: [...this.facilities.values()].filter(f => f.isActive).length },
+      tasks: { total: entries.length, deadlines: deadlines.length, routines: entries.length - deadlines.length,
+        today: { completed, pending: scheduled.length - completed } },
+    };
   }
 
   async getOrCreateProfile(claims) {
@@ -181,6 +219,8 @@ class MemoryStore {
     const entry = this.entries.get(id);
     if (!entry || entry.ownerId !== ownerId) return false;
     this.entries.delete(id);
+    const history = this.history.get(ownerId);
+    for (const key of history?.keys() ?? []) if (key.split(":")[1] === id) history.delete(key);
     for (const [occurrenceId, occurrence] of this.occurrences) {
       if (occurrence.entryId === id) this.occurrences.delete(occurrenceId);
     }
@@ -190,6 +230,7 @@ class MemoryStore {
   async setDeadlineCompletion(ownerId, id, isCompleted) {
     const entry = this.entries.get(id);
     if (!entry || entry.ownerId !== ownerId || entry.kind !== "deadline") return null;
+    if (entry.isCompleted !== isCompleted) entry.completedAt = isCompleted ? new Date().toISOString() : null;
     entry.isCompleted = isCompleted;
     entry.updatedAt = new Date().toISOString();
     return this.serializeEntry(entry);
@@ -214,6 +255,7 @@ class MemoryStore {
     if (!occurrence) return null;
     const entry = this.entries.get(occurrence.entryId);
     if (!entry || entry.ownerId !== ownerId) return null;
+    if (occurrence.isCompleted !== isCompleted) occurrence.completedAt = isCompleted ? new Date().toISOString() : null;
     occurrence.isCompleted = isCompleted;
     return { ...occurrence };
   }

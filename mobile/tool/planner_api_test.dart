@@ -68,6 +68,32 @@ void main() {
       store.addTask(task);
       await settle();
       final id = store.tasks.single.id!;
+      final key = 'Deadline:$id:${Task.dateKey(day)}T00:00';
+      store.updatePreferences(
+        defaultReminderMinutes: 30,
+        weekStartsMonday: false,
+      );
+      store.markAlerts([key], dismiss: true);
+      await store.preferencesSaved;
+      final otherFolder = await Directory.systemTemp.createTemp();
+      addTearDown(() => otherFolder.delete(recursive: true));
+      final second = LivePlanner(
+        api,
+        DeadlineCache('student', directory: () async => otherFolder),
+        messages.add,
+      );
+      await second.refresh();
+      expect(second.defaultReminderMinutes, 30);
+      expect(second.weekStartsMonday, isFalse);
+      expect(second.dismissedAlerts, contains(key));
+      second.updatePreferences(offlineMode: true);
+      second.updatePreferences(defaultReminderMinutes: 15);
+      await second.preferencesSaved;
+      await store.refresh();
+      expect(store.defaultReminderMinutes, 30);
+      await second.refresh();
+      await store.refresh();
+      expect(store.defaultReminderMinutes, 15);
       await original.delete();
       final copy = File(store.tasks.single.photoPath!);
       expect(await copy.readAsBytes(), bytes);

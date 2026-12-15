@@ -137,7 +137,7 @@ class PreferencesScreen extends StatelessWidget {
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Saved for this account on this device. The default reminder applies to new tasks only.',
+                        'Settings sync when online. The default reminder applies to new tasks only.',
                         style: TextStyle(
                           color: AppColors.textSecondary,
                           fontSize: 13,

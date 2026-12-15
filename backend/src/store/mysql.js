@@ -3,10 +3,13 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const mysql = require("mysql2/promise");
 
+const { databaseOptions } = require("../database");
+
 const entryColumns = `
   id, owner_id AS ownerId, kind, title, category, priority, description, time_zone AS timeZone,
   reminder_minutes AS reminderMinutes, location_facility_id AS locationFacilityId,
   location_name AS locationName, latitude, longitude, photo_id AS photoId,
+  DATE_FORMAT(completed_at, '%Y-%m-%dT%H:%i:%s.%fZ') AS completedAt,
   DATE_FORMAT(due_at, '%Y-%m-%dT%H:%i:%s.000Z') AS dueAt,
   DATE_FORMAT(due_at, '%Y-%m-%d') AS dueDate, is_completed AS isCompleted,
   DATE_FORMAT(start_date, '%Y-%m-%d') AS startDate,
@@ -17,24 +20,7 @@ const entryColumns = `
   DATE_FORMAT(updated_at, '%Y-%m-%dT%H:%i:%s.000Z') AS updatedAt`;
 
 function createPoolFromEnvironment() {
-  if (process.env.MYSQL_URL) {
-    return mysql.createPool(process.env.MYSQL_URL, { timezone: "Z", dateStrings: true });
-  }
-  if (!process.env.DB_HOST || !process.env.DB_USER || !process.env.DB_NAME) {
-    throw Object.assign(new Error("Configure MYSQL_URL or DB_HOST, DB_USER and DB_NAME."), {
-      code: "MYSQL_CONFIG_MISSING",
-    });
-  }
-  return mysql.createPool({
-    host: process.env.DB_HOST,
-    port: Number(process.env.DB_PORT || 3306),
-    user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD || "",
-    database: process.env.DB_NAME,
-    timezone: "Z",
-    dateStrings: true,
-    connectionLimit: 10,
-  });
+  return mysql.createPool(databaseOptions());
 }
 
 function mapProfile(row) {
@@ -75,6 +61,7 @@ function mapEntry(row) {
     entry.dueAt = row.dueAt;
     entry.dueDate = row.dueDate;
     entry.isCompleted = Boolean(row.isCompleted);
+    entry.completedAt = row.completedAt;
   } else {
     entry.startDate = row.startDate;
     entry.startTime = row.startTime;
@@ -111,6 +98,65 @@ class MysqlStore {
 
   async close() {
     await this.pool.end();
+  }
+
+  async accountState(owner) {
+    const [settings] = await this.pool.execute(
+      "SELECT * FROM user_preferences WHERE user_id = ?", [owner]);
+    const p = settings[0];
+    const [alerts] = await this.pool.execute(
+      `SELECT CONCAT(notification_type, ':', entry_id, ':',
+         DATE_FORMAT(scheduled_at,'%Y-%m-%dT%H:%i')) AS alertKey, is_dismissed AS dismissed
+       FROM notification_history WHERE user_id = ?`, [owner]);
+    return {
+      preferences: p ? { enabled: Boolean(p.notifications_enabled),
+        minutes: p.default_reminder_minutes, monday: Boolean(p.week_starts_monday) } : null,
+      alerts: alerts.map(row => ({ key: row.alertKey, dismissed: Boolean(row.dismissed) })),
+    };
+  }
+
+  async savePreferences(owner, p) {
+    await this.pool.execute(
+      `INSERT INTO user_preferences (user_id, notifications_enabled, default_reminder_minutes, week_starts_monday)
+       VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE notifications_enabled = ?,
+       default_reminder_minutes = ?, week_starts_monday = ?`,
+      [owner, p.enabled, p.minutes, p.monday, p.enabled, p.minutes, p.monday]);
+  }
+
+  async markAlerts(owner, alerts, dismiss) {
+    const ids = [...new Set(alerts.map(a => a.id))];
+    const [rows] = await this.pool.query(
+      "SELECT id FROM entries WHERE owner_id = ? AND id IN (?)", [owner, ids]);
+    if (rows.length !== ids.length) return false;
+    const values = alerts.map(a => [owner, a.id, a.type, a.at, dismiss]);
+    await this.pool.query(
+      `INSERT INTO notification_history (user_id, entry_id, notification_type, scheduled_at, is_dismissed)
+       VALUES ? ON DUPLICATE KEY UPDATE is_dismissed = is_dismissed OR ?`, [values, dismiss]);
+    return true;
+  }
+
+  async statistics() {
+    const [[users]] = await this.pool.query(
+      "SELECT COUNT(*) AS total, COUNT(IF(status='active',1,NULL)) AS active FROM users WHERE role='student'");
+    users.suspended = users.total - users.active;
+    const [[facilities]] = await this.pool.query(
+      "SELECT COUNT(*) AS total, COUNT(IF(is_active,1,NULL)) AS active FROM facilities");
+    const [[tasks]] = await this.pool.query(
+      `SELECT COUNT(*) AS total, COUNT(IF(kind='routine',1,NULL)) AS routines FROM entries`);
+    tasks.deadlines = tasks.total - tasks.routines;
+    // Count scheduled work for today separately from the number of saved definitions.
+    const [[today]] = await this.pool.query(
+      `SELECT COUNT(IF(done,1,NULL)) AS completed, COUNT(IF(NOT done,1,NULL)) AS pending
+       FROM (
+         SELECT is_completed AS done FROM entries WHERE kind='deadline'
+           AND DATE(due_at)=DATE(UTC_TIMESTAMP()+INTERVAL 8 HOUR)
+         UNION ALL
+         SELECT is_completed FROM routine_occurrences
+         WHERE occurrence_date=DATE(UTC_TIMESTAMP()+INTERVAL 8 HOUR)
+           AND (is_completed OR end_at >= UTC_TIMESTAMP())
+       ) scheduled`);
+    tasks.today = today;
+    return { users, facilities, tasks };
   }
 
   async getOrCreateProfile(claims) {
@@ -292,8 +338,8 @@ class MysqlStore {
 
   async setDeadlineCompletion(ownerId, id, isCompleted) {
     await this.pool.execute(
-      "UPDATE entries SET is_completed = ? WHERE owner_id = ? AND id = ? AND kind = 'deadline'",
-      [isCompleted, ownerId, id],
+      "UPDATE entries SET completed_at = IF(?, IF(is_completed, completed_at, UTC_TIMESTAMP(3)), NULL), is_completed = ? WHERE owner_id = ? AND id = ? AND kind = 'deadline'",
+      [isCompleted, isCompleted, ownerId, id],
     );
     const entry = await this.getEntry(ownerId, id);
     return entry?.kind === "deadline" ? entry : null;
@@ -353,7 +399,7 @@ class MysqlStore {
               DATE_FORMAT(o.occurrence_date, '%Y-%m-%d') AS date,
               DATE_FORMAT(o.start_at, '%Y-%m-%dT%H:%i:%s.000Z') AS startAt,
               DATE_FORMAT(o.end_at, '%Y-%m-%dT%H:%i:%s.000Z') AS endAt,
-              o.is_completed AS isCompleted
+              DATE_FORMAT(o.completed_at, '%Y-%m-%dT%H:%i:%s.%fZ') AS completedAt, o.is_completed AS isCompleted
        FROM routine_occurrences o
        JOIN entries e ON e.id = o.entry_id
        WHERE e.owner_id = ? AND o.occurrence_date >= DATE(?) AND o.occurrence_date < DATE(?)
@@ -366,15 +412,15 @@ class MysqlStore {
   async setOccurrenceCompletion(ownerId, id, isCompleted) {
     await this.pool.execute(
       `UPDATE routine_occurrences o JOIN entries e ON e.id = o.entry_id
-       SET o.is_completed = ? WHERE o.id = ? AND e.owner_id = ?`,
-      [isCompleted, id, ownerId],
+       SET o.completed_at = IF(?, IF(o.is_completed, o.completed_at, UTC_TIMESTAMP(3)), NULL), o.is_completed = ? WHERE o.id = ? AND e.owner_id = ?`,
+      [isCompleted, isCompleted, id, ownerId],
     );
     const [rows] = await this.pool.execute(
       `SELECT o.id, o.entry_id AS entryId,
               DATE_FORMAT(o.occurrence_date, '%Y-%m-%d') AS date,
               DATE_FORMAT(o.start_at, '%Y-%m-%dT%H:%i:%s.000Z') AS startAt,
               DATE_FORMAT(o.end_at, '%Y-%m-%dT%H:%i:%s.000Z') AS endAt,
-              o.is_completed AS isCompleted
+              DATE_FORMAT(o.completed_at, '%Y-%m-%dT%H:%i:%s.%fZ') AS completedAt, o.is_completed AS isCompleted
        FROM routine_occurrences o JOIN entries e ON e.id = o.entry_id
        WHERE o.id = ? AND e.owner_id = ?`,
       [id, ownerId],

@@ -124,6 +124,107 @@ class LivePlanner extends TaskStore {
     super.dispose();
   }
 
+  final readAlerts = <String>{}, dismissedAlerts = <String>{};
+  final _pendingAlerts = <String, bool>{};
+  bool _syncAvailable = false, _preferencesDirty = false, _hasLocal = false;
+  int _revision = 0;
+
+  Map<String, dynamic> get _values => {
+    'enabled': notificationsEnabled,
+    'minutes': defaultReminderMinutes,
+    'monday': weekStartsMonday,
+  };
+
+  Future<void> _cacheState() async {
+    final file = await _settings();
+    final tmp = File('${file.path}.tmp');
+    await tmp.writeAsString(
+      jsonEncode({
+        ..._values,
+        'dirty': _preferencesDirty,
+        'read': readAlerts.toList(),
+        'dismissed': dismissedAlerts.toList(),
+        'pending': _pendingAlerts,
+      }),
+      flush: true,
+    );
+    await tmp.rename(file.path);
+  }
+
+  void markAlerts(Iterable<String> keys, {bool dismiss = false}) {
+    if (closed) return;
+    for (final key in keys) {
+      readAlerts.add(key);
+      if (dismiss) dismissedAlerts.add(key);
+      _pendingAlerts[key] = dismiss || (_pendingAlerts[key] ?? false);
+    }
+    _queueState();
+  }
+
+  void _queueState() {
+    preferencesSaved = preferencesSaved
+        .then((_) async {
+          await _cacheState();
+          if (closed || offlineMode || !_syncAvailable) return;
+          try {
+            if (_preferencesDirty) {
+              final revision = _revision;
+              await api.request('PUT', 'me/preferences', _values);
+              if (revision == _revision) _preferencesDirty = false;
+            }
+            for (final dismiss in [true, false]) {
+              final keys = _pendingAlerts.keys
+                  .where((k) => _pendingAlerts[k] == dismiss)
+                  .toList();
+              for (int i = 0; i < keys.length && !closed; i += 100) {
+                final batch = keys.skip(i).take(100).toList();
+                await api.request('PUT', 'me/notifications', {
+                  'keys': batch,
+                  'dismiss': dismiss,
+                });
+                for (final key in batch) {
+                  if (_pendingAlerts[key] == dismiss) {
+                    _pendingAlerts.remove(key);
+                  }
+                }
+              }
+            }
+          } catch (_) {
+            if (!closed) {
+              report(
+                'Settings or alerts saved locally. Refresh to retry sync.',
+              );
+            }
+          }
+          await _cacheState();
+        })
+        .catchError((Object e) {
+          if (!closed) report('Could not save settings on this device.');
+        });
+  }
+
+  void _mergeState(Map state, int revision) {
+    _syncAvailable = true;
+    final remote = state['preferences'];
+    if (remote is Map && !_preferencesDirty && revision == _revision) {
+      notificationsEnabled = remote['enabled'] as bool;
+      weekStartsMonday = remote['monday'] as bool;
+      defaultReminderMinutes = remote['minutes'] as int?;
+    } else if (remote == null && _hasLocal) {
+      _preferencesDirty = true;
+    }
+    final ids = items.map((t) => t.id).toSet();
+    bool stale(String key) => !ids.contains(key.split(':').elementAtOrNull(1));
+    readAlerts.removeWhere(stale);
+    dismissedAlerts.removeWhere(stale);
+    _pendingAlerts.removeWhere((key, _) => stale(key));
+    for (final row in state['alerts'] as List) {
+      readAlerts.add(row['key'] as String);
+      if (row['dismissed'] == true) dismissedAlerts.add(row['key'] as String);
+    }
+    _queueState();
+  }
+
   bool preferencesReady = false;
   Future<void> preferencesSaved = Future.value();
   Future<File> _settings() async {
@@ -140,6 +241,11 @@ class LivePlanner extends TaskStore {
       if (await file.exists()) {
         final data = jsonDecode(await file.readAsString());
         if (data is Map) {
+          _hasLocal = true;
+          _preferencesDirty = data['dirty'] == true;
+          readAlerts.addAll(List<String>.from(data['read'] ?? []));
+          dismissedAlerts.addAll(List<String>.from(data['dismissed'] ?? []));
+          _pendingAlerts.addAll(Map<String, bool>.from(data['pending'] ?? {}));
           notificationsEnabled = data['enabled'] != false;
           weekStartsMonday = data['monday'] != false;
           defaultReminderMinutes = const [15, 30].contains(data['minutes'])
@@ -175,21 +281,9 @@ class LivePlanner extends TaskStore {
       return;
     }
     preferencesReady = true;
-    final data = jsonEncode({
-      'enabled': this.notificationsEnabled,
-      'minutes': this.defaultReminderMinutes,
-      'monday': this.weekStartsMonday,
-    });
-    preferencesSaved = preferencesSaved
-        .then((_) async {
-          final file = await _settings();
-          final tmp = File('${file.path}.tmp');
-          await tmp.writeAsString(data, flush: true);
-          await tmp.rename(file.path);
-        })
-        .catchError((Object e) {
-          if (!closed) report('Could not save preferences on this device.');
-        });
+    _revision++;
+    _preferencesDirty = true;
+    _queueState();
     if (notificationsEnabled != null) {
       PlannerReminders.replace(
         notificationsEnabled ? items : [],
@@ -264,12 +358,17 @@ class LivePlanner extends TaskStore {
         saved = true;
       }
       final root = await folder();
+      await preferencesSaved;
+      if (closed) return;
+      final revision = _revision;
+      Map? accountState;
       final rows = <dynamic>[];
       for (int page = 1; ; page++) {
         final result = await api.request(
           'GET',
-          'planner?page=$page&pageSize=100',
+          'planner?page=$page&pageSize=100&includeState=1',
         );
+        if (page == 1) accountState = result['accountState'] as Map?;
         final batch = result['items'] as List;
         rows.addAll(batch);
         if (rows.length >= result['total']) break;
@@ -279,6 +378,11 @@ class LivePlanner extends TaskStore {
       await applyRows(rows, root, online: true);
       if (closed) return;
       offlineMode = false;
+      if (accountState != null) {
+        _mergeState(accountState, revision);
+        await preferencesSaved;
+        if (closed) return;
+      }
 
       if (!closed) {
         try {

@@ -55,6 +55,43 @@ function createApp(options = {}) {
     response.json({ data: request.profile });
   });
 
+  app.get("/api/v1/me/state", async (req, res) => {
+    res.json({ data: await store.accountState(req.profile.id) });
+  });
+
+  app.put("/api/v1/me/preferences", async (req, res) => {
+    const { enabled, monday, minutes } = req.body ?? {};
+    if (typeof enabled !== "boolean" || typeof monday !== "boolean" ||
+        ![null, 15, 30].includes(minutes)) {
+      return errorResponse(res, 400, "VALIDATION_ERROR", "Invalid reminder or calendar settings.");
+    }
+    const settings = { enabled, monday, minutes };
+    await store.savePreferences(req.profile.id, settings);
+    res.json({ data: settings });
+  });
+
+  app.put("/api/v1/me/notifications", async (req, res) => {
+    const { keys, dismiss } = req.body ?? {};
+    const invalid = () => errorResponse(res, 400, "VALIDATION_ERROR", "Invalid notification selection.");
+    if (!Array.isArray(keys) || !keys.length || keys.length > 100 || typeof dismiss !== "boolean") {
+      return invalid();
+    }
+    const alerts = [];
+    for (const key of new Set(keys)) {
+      const match = typeof key === "string" &&
+        /^(Deadline|Reminder|Overdue):([a-f0-9-]{36}):(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})$/.exec(key);
+      if (!match) return invalid();
+      const [, type, id, at] = match;
+      const instant = new Date(at + ":00Z");
+      if (!(instant.getUTCFullYear() >= 1000) || instant.toISOString().slice(0, 16) !== at) return invalid();
+      alerts.push({ key, type, id, at: at.replace("T", " ") + ":00" });
+    }
+    if (!await store.markAlerts(req.profile.id, alerts, dismiss)) {
+      return errorResponse(res, 404, "NOT_FOUND", "Entry not found.");
+    }
+    res.json({ data: { updated: alerts.length } });
+  });
+
   const avatarRoute = "/api/v1/me/avatar";
   app.get(avatarRoute, async (req, res) => {
     const bytes = await store.getAvatar(req.profile.id);
@@ -132,6 +169,9 @@ function createApp(options = {}) {
     const dates = await store.completedDates(owner, routines.map(item => item.id));
     for (const item of routines) {
       item.completedDates = dates.filter(row => row.entryId === item.id).map(row => row.date);
+    }
+    if (paging.value.page === 1 && request.query.includeState === "1") {
+      page.accountState = await store.accountState(owner);
     }
     response.json({ data: page });
   });
@@ -255,6 +295,13 @@ function createApp(options = {}) {
     }
     next();
   });
+
+  for (const section of ["", "/users", "/tasks"]) {
+    app.get("/api/v1/admin/statistics" + section, async (_req, res) => {
+      const summary = await store.statistics();
+      res.json({ data: section ? summary[section.slice(1)] : summary });
+    });
+  }
 
   app.get("/api/v1/admin/users", async (request, response) => {
     const result = await store.listUsers(request.query, request.profile);

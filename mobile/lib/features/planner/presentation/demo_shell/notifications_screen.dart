@@ -17,12 +17,9 @@ class NotificationsScreen extends StatefulWidget {
 }
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
-  final read = <String>{}, hidden = <String>{};
   void mark(_NotifItem n) {
     n.isRead = true;
-    if (n.id != null) {
-      read.add(n.id!);
-    }
+    if (n.id != null) widget.planner?.markAlerts([n.id!]);
   }
 
   List<_NotifItem> liveItems(LivePlanner planner) {
@@ -41,12 +38,16 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       IconData icon,
       Color color,
     ) {
-      final id = '$tag:${task.id}:$day:$time';
-      if (hidden.contains(id)) return;
+      final scheduled = tag == 'Reminder'
+          ? day.subtract(Duration(minutes: task.reminderMinutes!))
+          : day;
+      final id =
+          '$tag:${task.id}:${scheduled.toIso8601String().substring(0, 16)}';
+      if (planner.dismissedAlerts.contains(id)) return;
       result.add(
         _NotifItem(
           id: id,
-          isRead: read.contains(id),
+          isRead: planner.readAlerts.contains(id),
           title: title,
           body: task.title,
           time: time,
@@ -208,8 +209,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         ),
                         TextButton(
                           onPressed: () => setState(() {
-                            for (var n in items) {
-                              mark(n);
+                            planner?.markAlerts(
+                              items
+                                  .where((n) => !n.isRead)
+                                  .map((n) => n.id)
+                                  .whereType<String>(),
+                            );
+                            for (final item in items) {
+                              item.isRead = true;
                             }
                           }),
                           child: const Text(
@@ -239,7 +246,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         if (id == null) {
                           samples.removeAt(i);
                         } else {
-                          hidden.add(id);
+                          planner?.markAlerts([id], dismiss: true);
                         }
                       }),
                     ),
