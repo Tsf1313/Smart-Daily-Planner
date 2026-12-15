@@ -32,6 +32,16 @@ Task decodeTask(PlannerRow r, String? photo) {
   final place = r['location'];
   return Task(
     id: r['id'],
+    checklistVersion: r['checklistVersion'] ?? 0,
+    subtasks: [
+      for (final row in r['subtasks'] ?? const [])
+        Subtask(
+          row['title'],
+          id: row['id'],
+          isCompleted: row['isCompleted'] == true,
+          completedDates: Set<String>.from(row['completedDates'] ?? []),
+        ),
+    ],
     title: r['title'],
     description: r['description'],
     type: r['kind'],
@@ -68,6 +78,11 @@ PlannerRow encodeTask(Task task) {
     value.minute,
   ].map((v) => v.toString().padLeft(2, '0')).join(':');
   return {
+    'subtasks': [
+      for (final item in task.subtasks)
+        {if (item.id != null) 'id': item.id, 'title': item.title},
+    ],
+    'checklistVersion': task.checklistVersion,
     'title': task.title,
     'description': task.description,
     'kind': task.type,
@@ -426,6 +441,8 @@ class LivePlanner extends TaskStore {
         final root = await folder();
         await root.delete(recursive: true);
         report('Access denied. Sign in again.');
+      } else if (e is ApiFailure && e.status == 409) {
+        report('Checklist changed on another device. Refresh and try again.');
       } else if ((e is FirebaseAuthException &&
               e.code == "network-request-failed") ||
           (e is ApiFailure && const {502, 503, 504}.contains(e.status)) ||
@@ -519,6 +536,22 @@ class LivePlanner extends TaskStore {
   void deleteTask(String id) {
     _run(() async {
       await api.request('DELETE', 'entries/$id');
+    });
+  }
+
+  @override
+  bool get savingChecklist => busy;
+
+  @override
+  void toggleSubtask(Task task, Subtask item, DateTime day) {
+    if (task.id == null || item.id == null || !task.canCompleteOn(day)) return;
+    final key = task.checklistKey(day);
+    _run(() async {
+      await api.request(
+        'PUT',
+        'entries/${task.id}/subtasks/${item.id}/completion',
+        {'isCompleted': !item.doneOn(key), 'date': ?key},
+      );
     });
   }
 

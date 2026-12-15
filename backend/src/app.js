@@ -1,3 +1,4 @@
+const { editChecklist, setProgress } = require("./checklist");
 const express = require("express");
 const multer = require("multer");
 const { MemoryStore } = require("./store/memory");
@@ -137,6 +138,8 @@ function createApp(options = {}) {
     if (photoId != null && !await store.ownsPhoto(request.profile.id, photoId)) {
       return errorResponse(response, 404, "NOT_FOUND", "Photo not found.");
     }
+    validation.value.subtasks = editChecklist(request.body.subtasks === undefined ? [] : request.body.subtasks);
+    if (!validation.value.subtasks) return errorResponse(response, 400, "VALIDATION_ERROR", "Invalid checklist.");
     const entry = await store.createEntry(request.profile.id, validation.value);
     response.status(201).json({ data: entry });
   });
@@ -198,8 +201,34 @@ function createApp(options = {}) {
     if (photoId != null && !await store.ownsPhoto(request.profile.id, photoId)) {
       return errorResponse(response, 404, "NOT_FOUND", "Photo not found.");
     }
+    if (request.body.subtasks !== undefined) {
+      if (request.body.checklistVersion !== existing.checklistVersion) return checklistConflict(response);
+      validation.value.subtasks = editChecklist(request.body.subtasks, existing.subtasks);
+      if (!validation.value.subtasks) return errorResponse(response, 400, "VALIDATION_ERROR", "Invalid checklist.");
+      validation.value.checklistVersion = existing.checklistVersion + 1;
+    }
     const entry = await store.updateEntry(request.profile.id, request.params.id, validation.value);
+    if (!entry) return checklistConflict(response);
     response.json({ data: entry });
+  });
+
+  function checklistConflict(res) {
+    return errorResponse(res, 409, "CHECKLIST_CHANGED", "Refresh before editing this checklist.");
+  }
+
+  app.put("/api/v1/entries/:id/subtasks/:itemId/completion", async (req, res) => {
+    const owner = req.profile.id;
+    const entry = await store.getEntry(owner, req.params.id);
+    const item = entry?.subtasks.find(row => row.id === req.params.itemId);
+    if (!item) return errorResponse(res, 404, "NOT_FOUND", "Subtask not found.");
+    const next = setProgress(entry, item, req.body?.isCompleted, req.body?.date);
+    if (!next) return errorResponse(res, 400, "VALIDATION_ERROR", "Invalid completion or routine date.");
+    const updated = await store.updateEntry(owner, entry.id, {
+      subtasks: entry.subtasks.map(row => row === item ? next : row),
+      checklistVersion: entry.checklistVersion + 1,
+    });
+    if (!updated) return checklistConflict(res);
+    res.json({ data: updated });
   });
 
   app.delete("/api/v1/entries/:id", async (request, response) => {

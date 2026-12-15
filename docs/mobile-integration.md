@@ -36,3 +36,12 @@ Today's progress counts completed occurrences divided by today's eligible tasks.
 Visual references are Shah's [Home frame](https://www.figma.com/design/kBZs0Ptz7weeHdGTCEFivw/Smart-Daily-Planner-UI-UX?node-id=11-8) and [colour and type guide](https://www.figma.com/design/kBZs0Ptz7weeHdGTCEFivw/Smart-Daily-Planner-UI-UX?node-id=28-2598). The shared app theme uses the bundled Poppins family.
 
 From the mobile directory, run `flutter test test/dashboard_view_model_test.dart test/dashboard_repeat_test.dart` to check Home calculations, read-only behavior, narrow screens and long lists.
+
+## Phase 5C checklists
+
+Back up the planner database, run `npm run migrate` and `npm run db:check` in backend, then restart Express. Migration 005 adds a nullable JSON column for ordered subtasks and a checklist version on entries. Existing tasks start empty. Removing an entry also removes its checklist.
+
+- Add or edit up to 50 subtasks of 150 UTF-16 code units each. Save the parent form to apply changes. Renaming preserves checks. Removing an item removes its history for every date.
+- POST entries accepts a subtasks array of objects with title. PATCH returns a conflict (409) for stale checklistVersion. Send the current version and complete ordered list with IDs for retained items. Omit subtasks to leave the checklist unchanged.
+- PUT entries/{entryId}/subtasks/{itemId}/completion takes isCompleted and, for routines, date in YYYY-MM-DD. The template is shared across the routine. Checks belong to individual dates. Parent completion is independent.
+- Test a deadline with three items, check two and expect 67%. Rename one and restart. Verify a daily routine shows separate counts on adjacent dates in Calendar. Disconnect after refreshing and check the cached list is read-only.

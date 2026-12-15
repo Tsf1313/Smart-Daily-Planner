@@ -38,6 +38,9 @@ void main() {
     'id': 'd1',
     'kind': 'deadline',
     'title': 'Real report',
+    'subtasks': [
+      {'id': 's', 'title': 'Draft', 'isCompleted': true},
+    ],
     'dueDate': today,
     'priority': 'high',
     'category': 'Assignment',
@@ -125,6 +128,9 @@ void main() {
       await second.refresh();
       expect(second.offlineMode, isTrue);
       expect(second.tasks.single.title, 'Real report');
+      final cached = second.tasks.single;
+      expect(cached.subtasks.single.isCompleted, isTrue);
+      second.toggleSubtask(cached, cached.subtasks.single, now);
       second.toggleComplete('d1');
       final other = store('two');
       await other.refresh();

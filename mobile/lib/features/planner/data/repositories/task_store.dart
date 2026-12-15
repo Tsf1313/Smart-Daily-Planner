@@ -141,6 +141,20 @@ class TaskStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool get savingChecklist => false;
+
+  void toggleSubtask(Task task, Subtask item, DateTime day) {
+    if (offlineMode || !task.canCompleteOn(day)) return;
+    updateTask(
+      task.copyWith(
+        subtasks: [
+          for (final row in task.subtasks)
+            if (row == item) row.toggled(task.checklistKey(day)) else row,
+        ],
+      ),
+    );
+  }
+
   void toggleComplete(String id, {DateTime? date}) {
     final index = _tasks.indexWhere((t) => t.id == id);
     if (index != -1) {

@@ -17,7 +17,40 @@ class TimeOfDay {
   }
 }
 
+class Subtask {
+  const Subtask(
+    this.title, {
+    this.id,
+    this.isCompleted = false,
+    this.completedDates = const {},
+  });
+  final String title;
+  final String? id;
+  final bool isCompleted;
+  final Set<String> completedDates;
+
+  Subtask renamed(String value) => Subtask(
+    value,
+    id: id,
+    isCompleted: isCompleted,
+    completedDates: completedDates,
+  );
+  bool doneOn(String? key) =>
+      key == null ? isCompleted : completedDates.contains(key);
+  Subtask toggled(String? key) {
+    if (key == null) return Subtask(title, id: id, isCompleted: !isCompleted);
+    final dates = {...completedDates};
+    if (!dates.remove(key)) dates.add(key);
+    return Subtask(title, id: id, completedDates: dates);
+  }
+}
+
 class Task {
+  final List<Subtask> subtasks;
+  final int checklistVersion;
+  String? checklistKey(DateTime day) =>
+      isRoutine ? dateKey(isRepeatingRoutine ? day : dueDate) : null;
+
   final String? id;
   final String type; // 'routine' or 'deadline'
   final String title;
@@ -46,6 +79,8 @@ class Task {
   final DateTime updatedAt;
 
   Task({
+    this.subtasks = const [],
+    this.checklistVersion = 0,
     this.id,
     this.type = 'deadline',
     required this.title,
@@ -126,6 +161,7 @@ class Task {
   }
 
   Task copyWith({
+    List<Subtask>? subtasks,
     String? id,
     String? type,
     String? title,
@@ -151,6 +187,8 @@ class Task {
     DateTime? updatedAt,
   }) {
     return Task(
+      subtasks: subtasks ?? this.subtasks,
+      checklistVersion: checklistVersion,
       id: id ?? this.id,
       type: type ?? this.type,
       title: title ?? this.title,

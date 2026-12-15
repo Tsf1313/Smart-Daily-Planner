@@ -21,6 +21,7 @@ class AddTaskScreen extends StatefulWidget {
 }
 
 class _AddTaskScreenState extends State<AddTaskScreen> {
+  late final List<model.Subtask> _subtasks;
   final _formKey = GlobalKey<FormState>();
   late TextEditingController _titleController;
   late TextEditingController _descriptionController;
@@ -65,6 +66,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
     );
 
     final existing = widget.task;
+    _subtasks = [...?existing?.subtasks];
     final store = widget.store;
     if (existing?.id == null && store != null && store.notificationsEnabled) {
       _reminderMinutes = store.defaultReminderMinutes;
@@ -192,6 +194,40 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                 decoration: const InputDecoration(
                   hintText: 'Add notes or details about this task...',
                   alignLabelWithHint: true,
+                ),
+              ),
+              const SizedBox(height: 18),
+
+              _buildSectionLabel('SUBTASKS (OPTIONAL)'),
+              for (final item in _subtasks)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(item.title),
+                  leading: const Icon(Icons.checklist_rounded),
+                  onTap: () => _editSubtask(item),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'Rename subtask',
+                        icon: const Icon(Icons.edit_outlined),
+                        onPressed: () => _editSubtask(item),
+                      ),
+                      IconButton(
+                        tooltip: 'Remove subtask',
+                        icon: const Icon(Icons.close),
+                        onPressed: () => setState(() => _subtasks.remove(item)),
+                      ),
+                    ],
+                  ),
+                ),
+              OutlinedButton.icon(
+                onPressed: _subtasks.length < 50
+                    ? () => _editSubtask(null)
+                    : null,
+                icon: const Icon(Icons.add),
+                label: Text(
+                  _subtasks.length < 50 ? 'Add subtask' : '50 subtask limit',
                 ),
               ),
               const SizedBox(height: 18),
@@ -972,6 +1008,60 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
     );
   }
 
+  Future<void> _editSubtask(model.Subtask? item) async {
+    final form = GlobalKey<FormState>();
+    var title = item?.title ?? '';
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialog) {
+        void submit() {
+          if (form.currentState!.validate()) {
+            Navigator.pop(dialog, title.trim());
+          }
+        }
+
+        return AlertDialog(
+          scrollable: true,
+          title: Text(item == null ? 'Add subtask' : 'Rename subtask'),
+          content: Form(
+            key: form,
+            child: TextFormField(
+              initialValue: title,
+              autofocus: true,
+              maxLength: 150,
+              decoration: const InputDecoration(hintText: 'Subtask title'),
+              onChanged: (text) => title = text,
+              onFieldSubmitted: (_) => submit(),
+              validator: (value) => (value ?? '').trim().isEmpty
+                  ? 'Enter a subtask title'
+                  : value!.trim().length > 150
+                  ? 'Shorten this title'
+                  : null,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: submit,
+              child: Text(item == null ? 'Add' : 'Save'),
+            ),
+          ],
+        );
+      },
+    );
+    if (!mounted || result == null) return;
+    setState(() {
+      if (item == null) {
+        _subtasks.add(model.Subtask(result));
+      } else {
+        _subtasks[_subtasks.indexOf(item)] = item.renamed(result);
+      }
+    });
+  }
+
   void _saveTask() {
     if (_formKey.currentState!.validate()) {
       final dateOnly = DateTime(
@@ -1013,6 +1103,8 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
 
       final task = model.Task(
         id: widget.task?.id ?? DateTime.now().millisecondsSinceEpoch.toString(),
+        subtasks: List.unmodifiable(_subtasks),
+        checklistVersion: widget.task?.checklistVersion ?? 0,
         type: _entryType,
         title: _titleController.text.trim(),
         description: _descriptionController.text.trim(),

@@ -58,6 +58,7 @@ void main() {
       final task = Task(
         photoPath: original.path,
         title: 'Report',
+        subtasks: const [Subtask('Draft')],
         locationName: 'Library pin',
         latitude: 2.32,
         longitude: 111.84,
@@ -68,6 +69,11 @@ void main() {
       store.addTask(task);
       await settle();
       final id = store.tasks.single.id!;
+      final report = store.tasks.single;
+      store.toggleSubtask(report, report.subtasks.single, day);
+      await settle();
+      expect(store.tasks.single.subtasks.single.isCompleted, isTrue);
+      expect(store.tasks.single.isCompleted, isFalse);
       final key = 'Deadline:$id:${Task.dateKey(day)}T00:00';
       store.updatePreferences(
         defaultReminderMinutes: 30,
@@ -83,6 +89,7 @@ void main() {
         messages.add,
       );
       await second.refresh();
+      expect(second.tasks.single.subtasks.single.isCompleted, isTrue);
       expect(second.defaultReminderMinutes, 30);
       expect(second.weekStartsMonday, isFalse);
       expect(second.dismissedAlerts, contains(key));
@@ -147,6 +154,7 @@ void main() {
       store.addTask(
         Task(
           title: 'Reading',
+          subtasks: const [Subtask('Read introduction')],
           type: 'routine',
           category: 'Study',
           priority: 'medium',
@@ -159,6 +167,11 @@ void main() {
       );
       await settle();
       final daily = store.tasks.single;
+      store.toggleSubtask(daily, daily.subtasks.single, last);
+      await settle();
+      final step = store.tasks.single.subtasks.single;
+      expect(step.doneOn(Task.dateKey(day)), isFalse);
+      expect(step.doneOn(Task.dateKey(last)), isTrue);
       expect(daily.occursOn(last), isTrue);
       expect(daily.occursOn(last.add(const Duration(days: 1))), isFalse);
       store.toggleComplete(daily.id!, date: day);

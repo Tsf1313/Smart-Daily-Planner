@@ -45,7 +45,7 @@ class TaskDetailScreen extends StatelessWidget {
               onPressed: () => Navigator.pop(context),
             ),
             actions: [
-              if (!store.offlineMode) ...[
+              if (!store.offlineMode && !store.savingChecklist) ...[
                 IconButton(
                   tooltip: "Edit task",
                   icon: const Icon(
@@ -82,12 +82,17 @@ class TaskDetailScreen extends StatelessWidget {
                   top: false,
                   minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                   child: ElevatedButton.icon(
-                    onPressed: () {
-                      if (currentTask.id != null) {
-                        store.toggleComplete(currentTask.id!, date: targetDate);
-                      }
-                      Navigator.pop(context);
-                    },
+                    onPressed: store.savingChecklist
+                        ? null
+                        : () {
+                            if (currentTask.id != null) {
+                              store.toggleComplete(
+                                currentTask.id!,
+                                date: targetDate,
+                              );
+                            }
+                            Navigator.pop(context);
+                          },
                     icon: Icon(
                       isDone ? Icons.replay : Icons.check_circle_outline,
                     ),
@@ -248,6 +253,10 @@ class TaskDetailScreen extends StatelessWidget {
                   ),
                 ],
 
+                if (currentTask.subtasks.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  _checklist(context, currentTask, store, targetDate),
+                ],
                 if (currentTask.photoPath != null) ...[
                   const SizedBox(height: 12),
                   _buildSectionLabel('Attached Photo'),
@@ -292,6 +301,80 @@ class TaskDetailScreen extends StatelessWidget {
       default:
         return 'Never';
     }
+  }
+
+  Widget _checklist(
+    BuildContext context,
+    Task task,
+    TaskStore store,
+    DateTime date,
+  ) {
+    final key = task.checklistKey(date);
+    final done = task.subtasks.where((item) => item.doneOn(key)).length;
+    final total = task.subtasks.length;
+    final scheduled = task.canCompleteOn(date);
+    final enabled = scheduled && !store.offlineMode && !store.savingChecklist;
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                const Text(
+                  'Subtasks',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                if (scheduled)
+                  Text(
+                    '$done of $total completed · ${(100 * done / total).round()}%',
+                    style: const TextStyle(
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+              ],
+            ),
+            if (task.isRepeatingRoutine)
+              Text(
+                scheduled
+                    ? MaterialLocalizations.of(context).formatMediumDate(date)
+                    : 'Open a scheduled date in Calendar to check items.',
+              ),
+            if (scheduled) ...[
+              const SizedBox(height: 10),
+              LinearProgressIndicator(
+                value: done / total,
+                color: AppColors.success,
+              ),
+            ],
+            for (final item in task.subtasks)
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                activeColor: AppColors.success,
+                value: scheduled && item.doneOn(key),
+                title: Text(
+                  item.title,
+                  style: TextStyle(
+                    decoration: scheduled && item.doneOn(key)
+                        ? TextDecoration.lineThrough
+                        : null,
+                  ),
+                ),
+                onChanged: enabled
+                    ? (_) => store.toggleSubtask(task, item, date)
+                    : null,
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   void _confirmDelete(BuildContext context, TaskStore store, Task currentTask) {

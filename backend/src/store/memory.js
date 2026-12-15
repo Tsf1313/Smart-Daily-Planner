@@ -154,6 +154,7 @@ class MemoryStore {
     const entry = {
       id: randomUUID(),
       ownerId,
+      subtasks: [], checklistVersion: 0,
       ...value,
       isCompleted: value.kind === "deadline" ? false : undefined,
       createdAt: now,
@@ -208,10 +209,11 @@ class MemoryStore {
   async updateEntry(ownerId, id, fields) {
     const entry = this.entries.get(id);
     if (!entry || entry.ownerId !== ownerId) return null;
+    if (fields.subtasks && fields.checklistVersion !== entry.checklistVersion + 1) return null;
     if (fields.location === null) entry.location = null;
     if (fields.photoId === null) entry.photoId = null;
     Object.assign(entry, fields, { updatedAt: new Date().toISOString() });
-    if (entry.kind === "routine") this.generateOccurrences(entry, malaysiaToday());
+    if (entry.kind === "routine" && Object.keys(fields).some(key => !["subtasks", "checklistVersion"].includes(key))) this.generateOccurrences(entry, malaysiaToday());
     return this.serializeEntry(entry);
   }
 

@@ -6,7 +6,7 @@ const mysql = require("mysql2/promise");
 const { databaseOptions } = require("../database");
 
 const entryColumns = `
-  id, owner_id AS ownerId, kind, title, category, priority, description, time_zone AS timeZone,
+  id, subtasks, checklist_version AS checklistVersion, owner_id AS ownerId, kind, title, category, priority, description, time_zone AS timeZone,
   reminder_minutes AS reminderMinutes, location_facility_id AS locationFacilityId,
   location_name AS locationName, latitude, longitude, photo_id AS photoId,
   DATE_FORMAT(completed_at, '%Y-%m-%dT%H:%i:%s.%fZ') AS completedAt,
@@ -41,6 +41,8 @@ function mapEntry(row) {
     id: row.id,
     ownerId: row.ownerId,
     kind: row.kind,
+    subtasks: typeof row.subtasks === "string" ? JSON.parse(row.subtasks) : row.subtasks ?? [],
+    checklistVersion: row.checklistVersion,
     title: row.title,
     category: row.category,
     priority: row.priority,
@@ -196,8 +198,8 @@ class MysqlStore {
       `INSERT INTO entries (
         id, owner_id, kind, title, category, priority, description, time_zone, reminder_minutes,
         location_facility_id, location_name, latitude, longitude, photo_id,
-        due_at, is_completed, start_date, start_time, end_time, repeat_type, weekdays, repeat_until
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        due_at, is_completed, start_date, start_time, end_time, repeat_type, weekdays, repeat_until, subtasks
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id, ownerId, value.kind, value.title, value.category ?? "Study", value.priority ?? "medium", value.description || null,
         value.timeZone || "Asia/Kuala_Lumpur", value.reminderMinutes ?? null,
@@ -205,7 +207,7 @@ class MysqlStore {
         location?.longitude ?? null, value.photoId ?? null, dueAt,
         value.kind === "deadline" ? false : null, value.startDate || null,
         value.startTime || null, value.endTime || null, value.repeat || null,
-        value.weekdays ? JSON.stringify(value.weekdays) : null, value.repeatUntil || null,
+        value.weekdays ? JSON.stringify(value.weekdays) : null, value.repeatUntil || null, JSON.stringify(value.subtasks ?? []),
       ],
     );
     const entry = await this.getEntry(ownerId, id);
@@ -319,15 +321,21 @@ class MysqlStore {
       sets.push("location_facility_id = ?", "location_name = ?", "latitude = ?", "longitude = ?");
       params.push(location?.facilityId ?? null, location?.name ?? null, location?.latitude ?? null, location?.longitude ?? null);
     }
+    if (fields.subtasks) {
+      sets.push("subtasks = ?", "checklist_version = checklist_version + 1");
+      params.push(JSON.stringify(fields.subtasks));
+    }
     if (sets.length) {
       params.push(ownerId, id);
-      await this.pool.execute(
-        `UPDATE entries SET ${sets.join(", ")}, updated_at = CURRENT_TIMESTAMP(3) WHERE owner_id = ? AND id = ?`,
+      if (fields.subtasks) params.push(fields.checklistVersion - 1);
+      const [result] = await this.pool.execute(
+        `UPDATE entries SET ${sets.join(", ")}, updated_at = CURRENT_TIMESTAMP(3) WHERE owner_id = ? AND id = ?${fields.subtasks ? " AND checklist_version = ?" : ""}`,
         params,
       );
+      if (fields.subtasks && !result.affectedRows) return null;
     }
     const entry = await this.getEntry(ownerId, id);
-    if (entry?.kind === "routine") await this.generateOccurrences(entry, malaysiaToday());
+    if (entry?.kind === "routine" && Object.keys(fields).some(key => !["subtasks", "checklistVersion"].includes(key))) await this.generateOccurrences(entry, malaysiaToday());
     return entry;
   }
 
