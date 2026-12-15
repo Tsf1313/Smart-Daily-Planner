@@ -115,6 +115,7 @@ class _StudentShellState extends State<StudentShell> {
                     store: planner,
                     displayName: widget.displayName,
                     onSeeAllTasks: () => select(PlannerTab.tasks),
+                    onProfile: () => select(PlannerTab.profile),
                   ),
                 ),
               ),

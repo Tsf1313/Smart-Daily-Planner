@@ -16,19 +16,19 @@ class AppColors {
   static const Color cardBg = Color(0xFFFFFFFF);
 
   // Text
-  static const Color textPrimary = Color(0xFF1A1A2E);
+  static const Color textPrimary = Color(0xFF1E1B4B);
   static const Color textSecondary = Color(0xFF6B7280);
   static const Color textHint = Color(0xFFB0B7C3);
 
   // Priority colors
   static const Color priorityHigh = Color(0xFFF43F5E);
-  static const Color priorityMedium = Color(0xFFFFA500);
-  static const Color priorityLow = Color(0xFF22C55E);
+  static const Color priorityMedium = Color(0xFFFBBF24);
+  static const Color priorityLow = Color(0xFF10B981);
 
   // Status
   static const Color error = Color(0xFFF43F5E);
-  static const Color success = Color(0xFF22C55E);
-  static const Color warning = Color(0xFFFFA500);
+  static const Color success = Color(0xFF10B981);
+  static const Color warning = Color(0xFFFBBF24);
 
   // Dark gradient stops
   static const Color gradientStart = Color(0xFF6C63FF);
@@ -39,10 +39,23 @@ class AppTheme {
   static ThemeData get lightTheme {
     return ThemeData(
       useMaterial3: true,
+      fontFamily: "Poppins",
+      textTheme: const TextTheme(
+        headlineSmall: TextStyle(
+          fontSize: 24,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.5,
+        ),
+        titleLarge: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+        titleMedium: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        bodyMedium: TextStyle(fontSize: 14, fontWeight: FontWeight.w400),
+        labelSmall: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+      ),
       colorScheme: ColorScheme.fromSeed(
         seedColor: AppColors.primary,
         primary: AppColors.primary,
         secondary: AppColors.secondary,
+        onSurface: AppColors.textPrimary,
         surface: AppColors.surface,
         error: AppColors.error,
       ),
@@ -52,8 +65,9 @@ class AppTheme {
         elevation: 0,
         centerTitle: false,
         titleTextStyle: TextStyle(
+          fontFamily: "Poppins",
           fontSize: 20,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
           color: AppColors.textPrimary,
         ),
         iconTheme: IconThemeData(color: AppColors.textPrimary),

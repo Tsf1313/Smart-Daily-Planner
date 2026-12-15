@@ -26,3 +26,13 @@ For Android use flutter run -t lib/main.dart --dart-define-from-file=config/andr
 ## Scope
 
 GET /api/v1/planner?page=1&pageSize=100 provides user-scoped entries with completion dates. Existing dashboard endpoints remain available. Task changes require online access. Device-level checks and real MySQL persistence still need validation. This build uses OpenStreetMap and local Android notifications. Google Maps and cloud push notifications are outside this build.
+
+## Home dashboard architecture and design
+
+The signed-in Home tab uses MVVM. StudentShell supplies the authenticated LivePlanner through the TaskStore interface. DashboardViewModel listens to that repository and derives a read-only DashboardState from one clock reading. The shell's minute refresh keeps time-sensitive counts current. DashboardScreen renders the state and forwards add and completion actions to the view model. The repository still owns API requests, offline storage and account isolation. The standalone demo uses the same view with sample data.
+
+Today's progress counts completed occurrences divided by today's eligible tasks. Overdue items appear separately. Future incomplete deadlines are ordered by date. The dashboard retains full scrolling lists and the add button. Deadline cards show dates, while routine cards can show time ranges.
+
+Visual references are Shah's [Home frame](https://www.figma.com/design/kBZs0Ptz7weeHdGTCEFivw/Smart-Daily-Planner-UI-UX?node-id=11-8) and [colour and type guide](https://www.figma.com/design/kBZs0Ptz7weeHdGTCEFivw/Smart-Daily-Planner-UI-UX?node-id=28-2598). The shared app theme uses the bundled Poppins family.
+
+From the mobile directory, run `flutter test test/dashboard_view_model_test.dart test/dashboard_repeat_test.dart` to check Home calculations, read-only behavior, narrow screens and long lists.
