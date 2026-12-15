@@ -2,7 +2,7 @@ import BrandPanel from '../components/BrandPanel.jsx'
 import LoginForm from '../components/LoginForm.jsx'
 import './LoginPage.css'
 
-function LoginPage() {
+function LoginPage({ login, notice }) {
   return (
     <main className="login-layout">
       <BrandPanel />
@@ -25,12 +25,8 @@ function LoginPage() {
             </p>
           </div>
 
-          <div className="connection-notice" role="note">
-            <span className="connection-notice__indicator" aria-hidden="true" />
-            Authentication not connected
-          </div>
-
-          <LoginForm />
+          {notice && <p role="alert">{notice}</p>}
+          <LoginForm login={login} />
 
           <div className="login-card__footer">
             <span className="footer-lock" aria-hidden="true">
@@ -42,12 +38,6 @@ function LoginPage() {
             Authorized administrators only
           </div>
         </div>
-        {import.meta.env.DEV && (
-          <a className="login-preview-option" href="/preview">
-            <span>Preview Dashboard</span>
-            <span className="login-preview-option__label">Development only</span>
-          </a>
-        )}
         <p className="login-panel__copyright">SmartPlan · Super Admin Portal</p>
       </section>
     </main>

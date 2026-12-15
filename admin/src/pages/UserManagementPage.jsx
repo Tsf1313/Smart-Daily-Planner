@@ -1,10 +1,7 @@
+import { useOutletContext } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import ConfirmationDialog from '../components/ConfirmationDialog.jsx'
 import UiIcon from '../components/UiIcon.jsx'
-import {
-  CURRENT_PREVIEW_ADMIN_ID,
-} from '../services/mockUsers.js'
-import { mockUserService } from '../services/mockUserService.js'
 import './UserManagementPage.css'
 
 const PAGE_SIZE = 20
@@ -39,6 +36,7 @@ function formatCreatedDate(createdAt) {
 }
 
 function UserManagementPage() {
+  const { users } = useOutletContext()
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [page, setPage] = useState(1)
@@ -78,13 +76,13 @@ function UserManagementPage() {
     let isCurrentRequest = true
 
     Promise.all([
-      mockUserService.listUsers({
+      users.listUsers({
         search,
         status: statusFilter,
         page,
         pageSize: PAGE_SIZE,
       }),
-      mockUserService.getSummary(),
+      users.getSummary(),
     ])
       .then(([nextPageResult, nextSummary]) => {
         if (!isCurrentRequest) return
@@ -100,7 +98,7 @@ function UserManagementPage() {
         if (isCurrentRequest) {
           setRequestError({
             key: requestKey,
-            message: 'Unable to load mock user accounts. Try again.',
+            message: 'Unable to load user accounts. Try again.',
           })
         }
       })
@@ -108,10 +106,10 @@ function UserManagementPage() {
     return () => {
       isCurrentRequest = false
     }
-  }, [page, refreshVersion, requestKey, retryVersion, search, statusFilter])
+  }, [users, page, refreshVersion, requestKey, retryVersion, search, statusFilter])
 
   function openStatusConfirmation(user) {
-    if (user.id === CURRENT_PREVIEW_ADMIN_ID || isUpdating) return
+    if (user.role !== 'student' || isUpdating) return
     setActionError('')
     setSelectedAction({
       user,
@@ -121,22 +119,22 @@ function UserManagementPage() {
 
   async function confirmStatusChange() {
     if (!actionUser || isUpdating) return
-    if (actionUser.id === CURRENT_PREVIEW_ADMIN_ID) {
-      setActionError('The current preview administrator account cannot be changed.')
+    if (actionUser.role !== 'student') {
+      setActionError('Administrator accounts are protected.')
       return
     }
 
     setIsUpdating(true)
     setActionError('')
     try {
-      await mockUserService.changeUserStatus(actionUser.id, nextStatus)
+      await users.changeUserStatus(actionUser.id, nextStatus)
       setNotification(
-        `Mock update only: ${actionUser.name} is now ${STATUS_LABELS[nextStatus]}.`,
+        `${actionUser.name} is now ${STATUS_LABELS[nextStatus]}.`,
       )
       setSelectedAction(null)
       setRefreshVersion((version) => version + 1)
     } catch {
-      setActionError('The mock status change could not be completed. Try again.')
+      setActionError('The status change could not be completed. Try again.')
     } finally {
       setIsUpdating(false)
     }
@@ -155,24 +153,17 @@ function UserManagementPage() {
           <h2>Manage user accounts</h2>
           <p>Search and manage SmartPlan user accounts.</p>
         </div>
-        <span className="mock-data-indicator">
-          <span className="mock-data-indicator__dot" />
-          MOCK DATA
-        </span>
       </header>
 
-      <div className="mock-data-notice">
-        These fictional example.com accounts are for preview only. Changes stay
-        in mock data and are not sent to the backend.
-      </div>
+      <p>Counts cover students only. Administrator accounts are protected.</p>
 
-      <section aria-label="Mock account summary" className="user-summary-grid">
+      <section aria-label="account summary" className="user-summary-grid">
         <article className="user-summary-card">
           <span className="user-summary-card__icon user-summary-card__icon--total">
             <UiIcon name="users" size={20} />
           </span>
           <span className="user-summary-card__details">
-            <span className="user-summary-card__label">Total Users</span>
+            <span className="user-summary-card__label">Total Students</span>
             <strong>{summary?.totalUsers ?? '—'}</strong>
           </span>
         </article>
@@ -181,7 +172,7 @@ function UserManagementPage() {
             <UiIcon name="shield" size={20} />
           </span>
           <span className="user-summary-card__details">
-            <span className="user-summary-card__label">Active Users</span>
+            <span className="user-summary-card__label">Active Students</span>
             <strong>{summary?.activeUsers ?? '—'}</strong>
           </span>
         </article>
@@ -190,7 +181,7 @@ function UserManagementPage() {
             <UiIcon name="history" size={20} />
           </span>
           <span className="user-summary-card__details">
-            <span className="user-summary-card__label">Suspended Users</span>
+            <span className="user-summary-card__label">Suspended Students</span>
             <strong>{summary?.suspendedUsers ?? '—'}</strong>
           </span>
         </article>
@@ -249,7 +240,7 @@ function UserManagementPage() {
             <div className="user-list-state" role="status" aria-live="polite">
               <span className="user-list-state__spinner" aria-hidden="true" />
               <h3>Loading user accounts...</h3>
-              <p>Loading mock account records.</p>
+              <p>Loading account records.</p>
             </div>
           )}
 
@@ -277,7 +268,7 @@ function UserManagementPage() {
               <p>
                 {hasActiveFilters
                   ? 'Try another name or email, or clear the current filters.'
-                  : 'There are no mock account records to display.'}
+                  : 'There are no account records to display.'}
               </p>
               {hasActiveFilters && (
                 <button className="user-secondary-button" onClick={clearFilters} type="button">
@@ -296,7 +287,7 @@ function UserManagementPage() {
             >
               <table className="user-table">
                 <caption className="visually-hidden">
-                  Mock SmartPlan user accounts
+                  SmartPlan user accounts
                 </caption>
                 <thead>
                   <tr>
@@ -310,7 +301,7 @@ function UserManagementPage() {
                 </thead>
                 <tbody>
                   {pageResult.items.map((user) => {
-                    const isOwnAccount = user.id === CURRENT_PREVIEW_ADMIN_ID
+                    const isProtected = user.role !== 'student'
                     const targetStatus =
                       user.status === 'active' ? 'suspended' : 'active'
                     const actionText =
@@ -347,27 +338,27 @@ function UserManagementPage() {
                           <div className="user-action-cell">
                             <button
                               aria-describedby={
-                                isOwnAccount ? 'current-admin-action-hint' : undefined
+                                isProtected ? `hint-${user.id}` : undefined
                               }
                               aria-label={`${actionText} ${user.name}`}
                               className={`user-action-button user-action-button--${targetStatus}`}
-                              disabled={isOwnAccount || isUpdating}
+                              disabled={isProtected || isUpdating}
                               onClick={() => openStatusConfirmation(user)}
                               title={
-                                isOwnAccount
-                                  ? 'The current preview administrator account cannot be changed.'
+                                isProtected
+                                  ? 'Administrator accounts are protected.'
                                   : undefined
                               }
                               type="button"
                             >
                               {isUpdating ? 'Updating...' : actionText}
                             </button>
-                            {isOwnAccount && (
+                            {isProtected && (
                               <span
                                 className="user-action-cell__hint"
-                                id="current-admin-action-hint"
+                                id={`hint-${user.id}`}
                               >
-                                Current preview admin
+                                Protected
                               </span>
                             )}
                           </div>
@@ -418,7 +409,7 @@ function UserManagementPage() {
           <span className="user-mock-notification__marker" aria-hidden="true">✓</span>
           <p>{notification}</p>
           <button
-            aria-label="Dismiss mock status notification"
+            aria-label="Dismiss status notification"
             onClick={() => setNotification('')}
             type="button"
           >
@@ -431,7 +422,7 @@ function UserManagementPage() {
         confirmLabel={`Confirm ${actionLabel.toLowerCase()}`}
         description={
           actionUser
-            ? `Are you sure you want to ${actionLabel.toLowerCase()} ${actionUser.name}? This only changes local mock data in the development preview.`
+            ? `Are you sure you want to ${actionLabel.toLowerCase()} ${actionUser.name}? This changes access to the planner API.`
             : ''
         }
         errorMessage={actionError}

@@ -331,6 +331,7 @@ class MemoryStore {
   async listUsers(query, actingProfile) {
     const search = String(query.search || "").toLowerCase();
     let items = [...this.profiles.values()];
+    if (query.status && query.status !== "all") items = items.filter(item => item.status === query.status);
     if (search) items = items.filter((item) => item.name.toLowerCase().includes(search) || item.email.toLowerCase().includes(search));
     const page = Number(query.page || 1);
     const pageSize = Number(query.pageSize || 20);
@@ -341,7 +342,7 @@ class MemoryStore {
 
   async setUserStatus(id, status, actingProfile) {
     const profile = this.profiles.get(id);
-    if (!profile) return null;
+    if (!profile || profile.role !== "student") return null;
     profile.status = status;
     profile.updatedAt = new Date().toISOString();
     this.actions.push({
@@ -399,7 +400,11 @@ class MemoryStore {
   async listActions(query) {
     let items = [...this.actions];
     if (query.targetId) items = items.filter((item) => item.targetId === query.targetId);
-    return items.map((item) => ({ ...item }));
+    return items.reverse().map(item => ({
+      ...item,
+      actingAdminName: this.profiles.get(item.actingAdminId)?.name,
+      targetName: (item.targetType === "user" ? this.profiles : this.facilities).get(item.targetId)?.name,
+    }));
   }
 }
 

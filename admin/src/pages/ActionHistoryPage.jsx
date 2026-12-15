@@ -1,7 +1,6 @@
+import { useOutletContext } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import UiIcon from '../components/UiIcon.jsx'
-import { MOCK_ACTION_TYPES } from '../services/mockActionHistoryData.js'
-import { mockActionHistoryService } from '../services/mockActionHistoryService.js'
 import './ActionHistoryPage.css'
 
 const PAGE_SIZE = 20
@@ -29,6 +28,7 @@ function formatMalaysiaDateTime(timestamp) {
 }
 
 function ActionHistoryPage() {
+  const { history } = useOutletContext()
   const [search, setSearch] = useState('')
   const [actionType, setActionType] = useState('all')
   const [page, setPage] = useState(1)
@@ -55,7 +55,7 @@ function ActionHistoryPage() {
   useEffect(() => {
     let isCurrentRequest = true
 
-    mockActionHistoryService
+    history
       .listActions({ search, actionType, page, pageSize: PAGE_SIZE })
       .then((pageResult) => {
         if (!isCurrentRequest) return
@@ -67,7 +67,7 @@ function ActionHistoryPage() {
         if (isCurrentRequest) {
           setRequestError({
             key: requestKey,
-            message: 'Unable to load mock administrative activity. Try again.',
+            message: 'Unable to load administrative activity. Try again.',
           })
         }
       })
@@ -75,7 +75,7 @@ function ActionHistoryPage() {
     return () => {
       isCurrentRequest = false
     }
-  }, [actionType, page, requestKey, retryVersion, search])
+  }, [history, actionType, page, requestKey, retryVersion, search])
 
   function clearFilters() {
     setSearch('')
@@ -88,19 +88,11 @@ function ActionHistoryPage() {
       <header className="action-history-heading">
         <div>
           <h2>Administrative activity</h2>
-          <p>Review administrative records created in this development preview.</p>
+          <p>Review administrative records for accounts and facilities.</p>
         </div>
-        <span className="action-history-mock-indicator">
-          <span aria-hidden="true" />
-          MOCK DATA
-        </span>
       </header>
 
-      <div className="action-history-notice" role="note">
-        Fictional sample activity is provided for UI preview only; these entries do
-        not represent earlier operations or real audit records. Actions completed
-        in this preview are also mock-only.
-      </div>
+      <p>Times are shown in Malaysia time. Names reflect current records.</p>
 
       <section
         aria-label="Administrative activity records"
@@ -150,7 +142,7 @@ function ActionHistoryPage() {
                 value={actionType}
               >
                 <option value="all">All Actions</option>
-                {MOCK_ACTION_TYPES.map((type) => (
+                {Object.keys(ACTION_PRESENTATION).map((type) => (
                   <option key={type} value={type}>
                     {type}
                   </option>
@@ -172,7 +164,7 @@ function ActionHistoryPage() {
                 className="action-history-state__spinner"
               />
               <h3>Loading administrative activity...</h3>
-              <p>Loading mock action records.</p>
+              <p>Loading action records.</p>
             </div>
           )}
 
@@ -212,7 +204,7 @@ function ActionHistoryPage() {
               <p>
                 {hasActiveFilters
                   ? 'Try another administrator or target name, or clear the current filters.'
-                  : 'There are no mock action records to display.'}
+                  : 'There are no action records to display.'}
               </p>
               {hasActiveFilters && (
                 <button
@@ -235,7 +227,7 @@ function ActionHistoryPage() {
             >
               <table className="action-history-table">
                 <caption className="visually-hidden">
-                  Mock administrative action history, newest first
+                  administrative action history, newest first
                 </caption>
                 <thead>
                   <tr>

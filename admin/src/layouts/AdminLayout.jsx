@@ -5,17 +5,17 @@ import UiIcon from '../components/UiIcon.jsx'
 import './AdminLayout.css'
 
 const navigationItems = [
-  { label: 'Overview', path: '/preview', icon: 'overview', end: true },
-  { label: 'User Management', path: '/preview/users', icon: 'users' },
-  { label: 'Facility Management', path: '/preview/facilities', icon: 'facilities' },
-  { label: 'Action History', path: '/preview/actions', icon: 'history' },
+  { label: 'Overview', path: '/admin', icon: 'overview', end: true },
+  { label: 'User Management', path: '/admin/users', icon: 'users' },
+  { label: 'Facility Management', path: '/admin/facilities', icon: 'facilities' },
+  { label: 'Action History', path: '/admin/actions', icon: 'history' },
 ]
 
 const pageTitles = {
-  '/preview': 'Overview',
-  '/preview/users': 'User Management',
-  '/preview/facilities': 'Facility Management',
-  '/preview/actions': 'Action History',
+  '/admin': 'Overview',
+  '/admin/users': 'User Management',
+  '/admin/facilities': 'Facility Management',
+  '/admin/actions': 'Action History',
 }
 
 function focusFirstNavigationLink() {
@@ -24,7 +24,7 @@ function focusFirstNavigationLink() {
     ?.focus()
 }
 
-function AdminLayout() {
+function AdminLayout({ portal }) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const menuButtonRef = useRef(null)
   const location = useLocation()
@@ -85,7 +85,7 @@ function AdminLayout() {
             aria-label="SmartPlan Overview"
             className="admin-sidebar__brand-link"
             onClick={closeSidebar}
-            to="/preview"
+            to="/admin"
           >
             <SmartPlanMark className="admin-sidebar__mark" />
             <span className="admin-sidebar__brand-name">SmartPlan</span>
@@ -117,15 +117,16 @@ function AdminLayout() {
               SA
             </span>
             <span className="admin-profile__details">
-              <span className="admin-profile__name">Admin preview</span>
-              <span className="admin-profile__role">Development only</span>
+              <span className="admin-profile__name">{portal.profile.name}</span>
+              <span className="admin-profile__role">Super Admin</span>
             </span>
           </div>
           <button
             className="admin-signout"
             onClick={() => {
               closeSidebar()
-              navigate('/')
+              navigate('/', { replace: true })
+              portal.logout()
             }}
             type="button"
           >
@@ -152,10 +153,10 @@ function AdminLayout() {
           <div className="admin-topbar__actions">
             <span className="preview-mode-badge">
               <span className="preview-mode-badge__dot" />
-              UI Preview Mode
+              Super Admin
             </span>
             <span
-              aria-label="Development preview administrator avatar"
+              aria-label="Administrator avatar"
               className="admin-avatar admin-avatar--topbar"
               role="img"
             >
@@ -165,7 +166,7 @@ function AdminLayout() {
         </header>
 
         <main className="admin-content">
-          <Outlet />
+          <Outlet context={portal} />
         </main>
       </div>
     </div>

@@ -304,7 +304,12 @@ function createApp(options = {}) {
   }
 
   app.get("/api/v1/admin/users", async (request, response) => {
-    const result = await store.listUsers(request.query, request.profile);
+    const paging = validatePaging(request.query);
+    const { status = "all", search = "" } = request.query;
+    if (!paging.valid || !["all", "active", "suspended"].includes(status) || typeof search !== "string") {
+      return errorResponse(response, 400, "VALIDATION_ERROR", "Invalid user filters or page.");
+    }
+    const result = await store.listUsers({ ...paging.value, status, search }, request.profile);
     response.json({ data: result });
   });
 

@@ -1,13 +1,14 @@
+import { useOutletContext } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import ConfirmationDialog from '../components/ConfirmationDialog.jsx'
 import FacilityFormDialog from '../components/FacilityFormDialog.jsx'
 import UiIcon from '../components/UiIcon.jsx'
-import { mockFacilityService } from '../services/mockFacilityService.js'
 import './FacilityManagementPage.css'
 
 const PAGE_SIZE = 20
 
 function FacilityManagementPage() {
+  const { facilities } = useOutletContext()
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [page, setPage] = useState(1)
@@ -46,13 +47,13 @@ function FacilityManagementPage() {
     let isCurrentRequest = true
 
     Promise.all([
-      mockFacilityService.listFacilities({
+      facilities.listFacilities({
         search,
         status: statusFilter,
         page,
         pageSize: PAGE_SIZE,
       }),
-      mockFacilityService.getSummary(),
+      facilities.getSummary(),
     ])
       .then(([nextPageResult, nextSummary]) => {
         if (!isCurrentRequest) return
@@ -68,7 +69,7 @@ function FacilityManagementPage() {
         if (isCurrentRequest) {
           setRequestError({
             key: requestKey,
-            message: 'Unable to load mock facilities. Try again.',
+            message: 'Unable to load facilities. Try again.',
           })
         }
       })
@@ -76,7 +77,7 @@ function FacilityManagementPage() {
     return () => {
       isCurrentRequest = false
     }
-  }, [page, refreshVersion, requestKey, retryVersion, search, statusFilter])
+  }, [facilities, page, refreshVersion, requestKey, retryVersion, search, statusFilter])
 
   async function saveFacility(values) {
     if (formState?.mode === 'edit' && formState.facility) {
@@ -84,19 +85,19 @@ function FacilityManagementPage() {
         formState.facility.name !== values.name ||
         formState.facility.latitude !== values.latitude ||
         formState.facility.longitude !== values.longitude
-      const updatedFacility = await mockFacilityService.updateFacility(
+      const updatedFacility = !hasChanges ? formState.facility : await facilities.updateFacility(
         formState.facility.facilityId,
         values,
       )
       setNotification(
         hasChanges
-          ? `Mock data only: ${updatedFacility.name} was updated.`
+          ? `${updatedFacility.name} was updated.`
           : `No changes were made to ${updatedFacility.name}.`,
       )
       if (hasChanges) setRefreshVersion((version) => version + 1)
     } else {
-      const addedFacility = await mockFacilityService.createFacility(values)
-      setNotification(`Mock data only: ${addedFacility.name} was added.`)
+      const addedFacility = await facilities.createFacility(values)
+      setNotification(`${addedFacility.name} was added.`)
       setSearch('')
       setStatusFilter('all')
       setPage(1)
@@ -112,16 +113,16 @@ function FacilityManagementPage() {
     setIsDeactivating(true)
     setActionError('')
     try {
-      const deactivatedFacility = await mockFacilityService.deactivateFacility(
+      const deactivatedFacility = await facilities.deactivateFacility(
         selectedFacility.facilityId,
       )
       setNotification(
-        `Mock data only: ${deactivatedFacility.name} is now inactive.`,
+        `${deactivatedFacility.name} is now inactive.`,
       )
       setSelectedFacility(null)
       setRefreshVersion((version) => version + 1)
     } catch {
-      setActionError('The mock facility could not be deactivated. Try again.')
+      setActionError('The facility could not be deactivated. Try again.')
     } finally {
       setIsDeactivating(false)
     }
@@ -144,10 +145,6 @@ function FacilityManagementPage() {
           </p>
         </div>
         <div className="facility-page-heading__actions">
-          <span className="facility-mock-indicator">
-            <span className="facility-mock-indicator__dot" />
-            MOCK DATA
-          </span>
           <button
             className="facility-add-button"
             onClick={() => {
@@ -163,10 +160,7 @@ function FacilityManagementPage() {
         </div>
       </header>
 
-      <div className="facility-mock-notice">
-        All sample facility names and coordinates are illustrative and unverified.
-        They are not confirmed campus locations, and changes stay in mock data.
-      </div>
+      <p>Only active locations appear in nearby searches.</p>
 
       <section aria-label="Facility summary" className="facility-summary-grid">
         <article className="facility-summary-card">
@@ -253,7 +247,7 @@ function FacilityManagementPage() {
             <div className="facility-list-state" role="status" aria-live="polite">
               <span className="facility-list-state__spinner" aria-hidden="true" />
               <h3>Loading facilities...</h3>
-              <p>Loading illustrative mock facility records.</p>
+              <p>Loading facility records.</p>
             </div>
           )}
 
@@ -283,7 +277,7 @@ function FacilityManagementPage() {
               <p>
                 {hasActiveFilters
                   ? 'Try another facility name or clear the current filters.'
-                  : 'There are no illustrative mock facility records to display.'}
+                  : 'There are no facility records to display.'}
               </p>
               {hasActiveFilters && (
                 <button
@@ -306,7 +300,7 @@ function FacilityManagementPage() {
             >
               <table className="facility-table">
                 <caption className="visually-hidden">
-                  Illustrative mock campus facilities
+                   campus facilities
                 </caption>
                 <thead>
                   <tr>
@@ -428,7 +422,7 @@ function FacilityManagementPage() {
           <span aria-hidden="true" className="facility-notification__marker">✓</span>
           <p>{notification}</p>
           <button
-            aria-label="Dismiss mock facility notification"
+            aria-label="Dismiss facility notification"
             onClick={() => setNotification('')}
             type="button"
           >
@@ -451,7 +445,7 @@ function FacilityManagementPage() {
         confirmLabel="Deactivate"
         description={
           selectedFacility
-            ? `Deactivate ${selectedFacility.name}? Inactive facilities should no longer appear in the mobile location picker after it refreshes. This changes mock data only.`
+            ? `Deactivate ${selectedFacility.name}? Inactive facilities should no longer appear in the mobile location picker after it refreshes.`
             : ''
         }
         eyebrow="CONFIRM FACILITY DEACTIVATION"

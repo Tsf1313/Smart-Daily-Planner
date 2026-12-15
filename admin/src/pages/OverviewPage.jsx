@@ -1,37 +1,51 @@
-import { Link } from 'react-router-dom'
+import { useState, useEffect } from 'react'
+import { Link, useOutletContext } from 'react-router-dom'
 import UiIcon from '../components/UiIcon.jsx'
 import './OverviewPage.css'
 
 const quickActions = [
   {
     title: 'Manage Users',
-    description: 'Open the user management preview',
-    path: '/preview/users',
+    description: 'Open the user management',
+    path: '/admin/users',
     icon: 'users',
     tone: 'violet',
   },
   {
     title: 'Manage Facilities',
-    description: 'Open the facility management preview',
-    path: '/preview/facilities',
+    description: 'Open the facility management',
+    path: '/admin/facilities',
     icon: 'facilities',
     tone: 'mint',
   },
   {
     title: 'View Action History',
-    description: 'Open the action history preview',
-    path: '/preview/actions',
+    description: 'Open the action history',
+    path: '/admin/actions',
     icon: 'history',
     tone: 'amber',
   },
 ]
 
-const systemStatuses = [
-  { title: 'Firebase Authentication', icon: 'shield' },
-  { title: 'Backend API', icon: 'server' },
-]
-
 function OverviewPage() {
+  const { statistics } = useOutletContext()
+  const [data, setData] = useState(null)
+  const [version, setVersion] = useState(0)
+  useEffect(() => {
+    let active = true
+    statistics().then(value => { if (active) setData(value) })
+      .catch(() => { if (active) setData(false) })
+    return () => { active = false }
+  }, [statistics, version])
+  const metrics = data ? [
+    ['Active students', data.users.active, 'users'],
+    ['Suspended students', data.users.suspended, 'users'],
+    ['Active facilities', data.facilities.active, 'facilities'],
+    ['Saved routines', data.tasks.routines, 'overview'],
+    ['Saved deadlines', data.tasks.deadlines, 'overview'],
+    ['Completed today', data.tasks.today.completed, 'overview'],
+    ['Pending today', data.tasks.today.pending, 'overview'],
+  ] : []
   return (
     <div className="overview-page">
       <section aria-labelledby="welcome-heading" className="welcome-banner">
@@ -39,8 +53,7 @@ function OverviewPage() {
           <p className="welcome-banner__eyebrow">OVERVIEW</p>
           <h2 id="welcome-heading">Welcome, Super Admin!</h2>
           <p>
-            Your administration workspace preview. Connect authentication and
-            the backend before managing SmartPlan.
+            Manage student access and campus locations for SmartPlan.
           </p>
         </div>
         <div aria-hidden="true" className="welcome-banner__art">
@@ -57,7 +70,7 @@ function OverviewPage() {
         <div className="overview-section__heading">
           <div>
             <h2 id="quick-actions-heading">Quick Actions</h2>
-            <p>Explore the management areas available in this preview.</p>
+            <p>Manage access and locations or review recent changes.</p>
           </div>
         </div>
         <div className="quick-action-grid">
@@ -87,23 +100,24 @@ function OverviewPage() {
       <section aria-labelledby="system-status-heading" className="system-status-card">
         <div className="system-status-card__heading">
           <div>
-            <h2 id="system-status-heading">System Status</h2>
-            <p>Connections are not configured in this development preview.</p>
+            <h2 id="system-status-heading">Planner statistics</h2>
+            <p>Today follows Malaysia time. Pending counts exclude overdue work.</p>
           </div>
-          <span className="system-status-card__preview">PREVIEW</span>
+          <button type="button" onClick={() => { setData(null); setVersion(v => v + 1) }}>Refresh</button>
         </div>
+        {data === null && <p role="status">Loading statistics…</p>}
+        {data === false && <p role="alert">Statistics unavailable. Try refreshing.</p>}
         <ul className="system-status-list">
-          {systemStatuses.map((status) => (
-            <li className="system-status-item" key={status.title}>
+          {metrics.map(([title, value, icon]) => (
+            <li className="system-status-item" key={title}>
               <span className="system-status-item__service">
                 <span className="system-status-item__icon">
-                  <UiIcon name={status.icon} size={18} />
+                  <UiIcon name={icon} size={18} />
                 </span>
-                <span>{status.title}</span>
+                <span>{title}</span>
               </span>
               <span className="system-status-item__state">
-                <span className="system-status-item__dot" />
-                Not connected
+                {value}
               </span>
             </li>
           ))}

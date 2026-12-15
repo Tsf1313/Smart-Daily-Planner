@@ -31,7 +31,7 @@ function EyeIcon({ hidden }) {
   )
 }
 
-function LoginForm() {
+function LoginForm({ login }) {
   const [errors, setErrors] = useState({})
   const [isPasswordVisible, setIsPasswordVisible] = useState(false)
   const [statusMessage, setStatusMessage] = useState('')
@@ -46,7 +46,8 @@ function LoginForm() {
     setStatusMessage('')
   }
 
-  function handleSubmit(event) {
+  const [busy, setBusy] = useState(false)
+  async function handleSubmit(event) {
     event.preventDefault()
     const formData = new FormData(event.currentTarget)
     const email = String(formData.get('email') ?? '')
@@ -58,9 +59,15 @@ function LoginForm() {
 
     if (Object.keys(validationErrors).length > 0) return
 
-    setStatusMessage(
-      'Authentication is not connected yet. Your credentials were not sent.',
-    )
+    if (busy) return
+    setBusy(true)
+    try {
+      await login(email.trim(), password)
+    } catch (error) {
+      setStatusMessage(error.message)
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -116,8 +123,8 @@ function LoginForm() {
         )}
       </div>
 
-      <button className="button-primary" type="submit">
-        Sign In
+      <button className="button-primary" type="submit" disabled={busy}>
+        {busy ? 'Signing in…' : 'Sign In'}
         <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
           <path d="M4 10h12m-5-5 5 5-5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
         </svg>

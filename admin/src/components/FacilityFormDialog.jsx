@@ -48,7 +48,7 @@ function FacilityFormDialog({ open, mode, facility, onClose, onSave }) {
     try {
       await onSave(validation.values)
     } catch {
-      setFormError('Unable to save this mock facility. Check your entries and try again.')
+      setFormError('Unable to save this facility. Check your entries and try again.')
     } finally {
       setIsSaving(false)
     }
@@ -92,8 +92,7 @@ function FacilityFormDialog({ open, mode, facility, onClose, onSave }) {
       </header>
 
       <p className="facility-form-dialog__description" id="facility-form-description">
-        Enter the facility name and coordinates. Sample coordinates in this preview
-        are illustrative and unverified.
+        Enter the facility name and coordinates. Verify the coordinates before saving.
       </p>
 
       <form className="facility-form" noValidate onSubmit={handleSubmit}>

@@ -525,24 +525,26 @@ class MysqlStore {
   async listUsers(query) {
     const page = Number(query.page || 1);
     const pageSize = Number(query.pageSize || 20);
-    const search = `%${String(query.search || "")}%`;
+    const search = String(query.search || "");
+    const status = query.status || "all";
+    const where = "(LOCATE(?, name) OR LOCATE(?, email) OR ? = '') AND (? = 'all' OR status = ?)";
+    const params = [search, search, search, status, status];
     const [countRows] = await this.pool.execute(
-      "SELECT COUNT(*) AS total FROM users WHERE name LIKE ? OR email LIKE ?",
-      [search, search],
+      `SELECT COUNT(*) AS total FROM users WHERE ${where}`, params,
     );
-    const [rows] = await this.pool.execute(
+    const [rows] = await this.pool.query(
       `SELECT id, firebase_uid AS firebaseUid, name, email, role, status,
               DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%s.000Z') AS createdAt,
               DATE_FORMAT(updated_at, '%Y-%m-%dT%H:%i:%s.000Z') AS updatedAt
-       FROM users WHERE name LIKE ? OR email LIKE ? ORDER BY name LIMIT ? OFFSET ?`,
-      [search, search, pageSize, (page - 1) * pageSize],
+       FROM users WHERE ${where} ORDER BY name, id LIMIT ? OFFSET ?`,
+      [...params, pageSize, (page - 1) * pageSize],
     );
     return { items: rows.map(mapProfile), page, pageSize, total: Number(countRows[0].total) };
   }
 
   async setUserStatus(id, status, actingProfile) {
     const [result] = await this.pool.execute(
-      "UPDATE users SET status = ? WHERE id = ?",
+      "UPDATE users SET status = ? WHERE id = ? AND role = 'student'",
       [status, id],
     );
     if (!result.affectedRows) return null;
@@ -613,10 +615,15 @@ class MysqlStore {
   async listActions(query) {
     const where = query.targetId ? "WHERE target_id = ?" : "";
     const [rows] = await this.pool.execute(
-      `SELECT id, acting_admin_id AS actingAdminId, target_type AS targetType,
+      `SELECT a.id, acting_admin_id AS actingAdminId, target_type AS targetType,
+              actor.name AS actingAdminName, COALESCE(student.name, f.name) AS targetName,
               target_id AS targetId, action,
-              DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%s.000Z') AS timestamp
-       FROM admin_actions ${where} ORDER BY created_at DESC`,
+              DATE_FORMAT(a.created_at, '%Y-%m-%dT%H:%i:%s.000Z') AS timestamp
+       FROM admin_actions a
+       LEFT JOIN users actor ON actor.id = a.acting_admin_id
+       LEFT JOIN users student ON a.target_type = 'user' AND student.id = a.target_id
+       LEFT JOIN facilities f ON a.target_type = 'facility' AND f.id = a.target_id
+       ${where} ORDER BY a.created_at DESC, a.id`,
       query.targetId ? [query.targetId] : [],
     );
     return rows;
