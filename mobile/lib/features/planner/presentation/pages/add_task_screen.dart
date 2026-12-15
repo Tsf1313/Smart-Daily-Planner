@@ -1,7 +1,5 @@
 import 'dart:io';
-import 'dart:async';
 
-import '../../../../core/network/planner_client.dart';
 import '../../../locations/presentation/pages/map_pin_page.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -12,10 +10,6 @@ import '../../data/models/task_model.dart' as model;
 import 'location_picker_screen.dart';
 import '../../data/repositories/task_store.dart';
 import '../../data/repositories/live_planner.dart';
-import '../../../locations/presentation/pages/location_picker_page.dart';
-import '../../../locations/data/models/selected_facility.dart' as live;
-
-import 'package:geolocator/geolocator.dart';
 
 class AddTaskScreen extends StatefulWidget {
   final model.Task? task; // null = add, non-null with id = edit
@@ -660,7 +654,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
 
   Widget _buildLocationPicker() {
     return GestureDetector(
-      onTap: _searching ? null : _pickLocation,
+      onTap: _pickLocation,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: BoxDecoration(
@@ -678,9 +672,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                _searching
-                    ? 'Finding nearby facilities…'
-                    : _locationName ?? 'Attach Location',
+                _locationName ?? 'Attach Location',
                 style: TextStyle(
                   fontSize: 14,
                   color: _locationName != null
@@ -816,28 +808,6 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
     }
   }
 
-  bool _searching = false;
-  Future<void> _pin({String? reason, Position? position}) async {
-    if (!mounted) return;
-    final pin = await Navigator.push<MapPin>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => MapPinPage(
-          reason: reason,
-          latitude: _latitude ?? position?.latitude,
-          longitude: _longitude ?? position?.longitude,
-        ),
-      ),
-    );
-    if (!mounted || pin == null) return;
-    setState(() {
-      _facilityId = null;
-      _locationName = pin.name;
-      _latitude = pin.point.latitude;
-      _longitude = pin.point.longitude;
-    });
-  }
-
   Future<void> _pickLocation() async {
     final store = widget.store;
     if (store is LivePlanner) {
@@ -864,91 +834,26 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
         ),
       );
       if (!mounted || nearby == null) return;
-      if (!nearby) {
-        await _pin();
-        return;
-      }
-      if (_searching) return;
-      setState(() => _searching = true);
-      try {
-        if (!await Geolocator.isLocationServiceEnabled()) {
-          await _pin(reason: 'GPS is off. Tap the map to choose a location.');
-          return;
-        }
-        var permission = await Geolocator.checkPermission();
-        if (permission == LocationPermission.denied) {
-          permission = await Geolocator.requestPermission();
-        }
-        if (permission != LocationPermission.always &&
-            permission != LocationPermission.whileInUse) {
-          await _pin(
-            reason: 'Location access is off. Choose a pin or allow location in Android settings.',
-          );
-          return;
-        }
-        final pos = await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(
-            timeLimit: Duration(seconds: 12),
+      final pin = await Navigator.push<MapPin>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => MapPinPage(
+            api: store.api,
+            locateOnOpen: nearby,
+            latitude: _latitude,
+            longitude: _longitude,
+            initialName: _locationName,
+            initialId: _facilityId,
           ),
-        );
-        if (!mounted) return;
-        final result = await store.api.request(
-          'GET',
-          'facilities?latitude=${pos.latitude}&longitude=${pos.longitude}',
-        );
-        final choices = <live.SelectedFacility>[];
-        final points = <String, ({double latitude, double longitude})>{};
-        final distances = <String, double>{};
-        for (final row in result['items']) {
-          final id = row['facilityId'] as String;
-          choices.add(live.SelectedFacility(id: id, name: row['name']));
-          points[id] = (
-            latitude: (row['latitude'] as num).toDouble(),
-            longitude: (row['longitude'] as num).toDouble(),
-          );
-          distances[id] = (row['distanceMeters'] as num).toDouble();
-        }
-        if (!mounted) return;
-        if (choices.isEmpty) {
-          await _pin(
-            reason:
-                'No active facilities within 5 km. Tap the map to add a pin.',
-            position: pos,
-          );
-          return;
-        }
-        final selected = await Navigator.push<live.SelectedFacility>(
-          context,
-          MaterialPageRoute(
-            builder: (_) => LocationPickerPage(
-              facilities: choices,
-              coordinatesById: points,
-              distancesInMeters: distances,
-            ),
-          ),
-        );
-        if (mounted && selected != null) {
-          setState(() {
-            _facilityId = selected.id;
-            _locationName = selected.name;
-            _latitude = points[selected.id]!.latitude;
-            _longitude = points[selected.id]!.longitude;
-          });
-        }
-      } on TimeoutException {
-        await _pin(reason: 'Location search timed out. Choose a pin instead.');
-      } on ApiFailure catch (e) {
-        await _pin(
-          reason:
-              'Facility search failed (HTTP ${e.status}). Choose a pin instead.',
-        );
-      } on Exception catch (e) {
-        await _pin(
-          reason:
-              'Location search unavailable (${e.runtimeType}). Tap the map to choose a pin.',
-        );
-      } finally {
-        if (mounted) setState(() => _searching = false);
+        ),
+      );
+      if (mounted && pin != null) {
+        setState(() {
+          _facilityId = pin.id;
+          _locationName = pin.name;
+          _latitude = pin.point.latitude;
+          _longitude = pin.point.longitude;
+        });
       }
       return;
     }
