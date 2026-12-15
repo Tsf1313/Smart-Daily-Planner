@@ -1,3 +1,5 @@
+import '../../../planner/presentation/widgets/planner_task_card.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/app_theme.dart';
@@ -119,6 +121,12 @@ class _CalendarScreenState extends State<CalendarScreen>
               unselectedLabelColor: AppColors.textSecondary,
               indicatorColor: AppColors.primary,
               indicatorWeight: 2.5,
+              labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+              labelStyle: const TextStyle(
+                fontFamily: "Poppins",
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
               tabs: const [
                 Tab(text: 'Daily'),
                 Tab(text: 'Weekly'),
@@ -136,45 +144,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                   children: [
                     _buildDayView(tasks),
                     _buildWeekGridView(tasks, store.weekStartsMonday),
-                    ListView(
-                      padding: const EdgeInsets.only(bottom: 84),
-                      children: [
-                        CalendarDatePicker(
-                          key: ValueKey(_selectedDate),
-                          initialDate: _selectedDate,
-                          firstDate: DateTime(1900),
-                          lastDate: DateTime(2200),
-                          onDateChanged: (d) =>
-                              setState(() => _selectedDate = d),
-                        ),
-                        if (!tasks.any((t) => t.occursOn(_selectedDate)))
-                          const Center(child: Text('No tasks on this date.')),
-                        for (final task in tasks.where(
-                          (t) => t.occursOn(_selectedDate),
-                        ))
-                          ListTile(
-                            title: Text(task.title),
-                            subtitle: Text(
-                              task.isDeadline
-                                  ? 'Deadline'
-                                  : '${task.startTime?.format()} – ${task.endTime?.format()}',
-                            ),
-                            trailing: task.isCompletedOn(_selectedDate)
-                                ? const Icon(Icons.check)
-                                : null,
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => TaskDetailScreen(
-                                  store: store,
-                                  task: task,
-                                  occurrenceDate: _selectedDate,
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
+                    _monthView(tasks, store),
                   ],
                 ),
               ),
@@ -217,6 +187,210 @@ class _CalendarScreenState extends State<CalendarScreen>
           ),
         );
       },
+    );
+  }
+
+  Future<void> _jumpToDate() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: DateTime(1900),
+      lastDate: DateTime(2200, 12, 31),
+      initialEntryMode: DatePickerEntryMode.inputOnly,
+    );
+    if (mounted && date != null) setState(() => _selectedDate = date);
+  }
+
+  void _shiftMonth(int delta) {
+    final first = DateTime(_selectedDate.year, _selectedDate.month + delta);
+    final last = DateUtils.getDaysInMonth(first.year, first.month);
+    setState(
+      () => _selectedDate = DateTime(
+        first.year,
+        first.month,
+        _selectedDate.day.clamp(1, last),
+      ),
+    );
+  }
+
+  Widget _monthView(List<Task> tasks, TaskStore store) {
+    final selected = _selectedDate;
+    final today = DateTime.now();
+    final first = DateTime(selected.year, selected.month);
+    final offset = first
+        .difference(_startOfWeek(first, store.weekStartsMonday))
+        .inDays;
+    final days = DateUtils.getDaysInMonth(first.year, first.month);
+    final agenda = tasks.where((t) => t.occursOn(selected)).toList()
+      ..sort(
+        (a, b) => a.isDeadline == b.isDeadline
+            ? _start(a).compareTo(_start(b))
+            : a.isDeadline
+            ? -1
+            : 1,
+      );
+    final local = MaterialLocalizations.of(context);
+    final week = store.weekStartsMonday
+        ? ['M', 'T', 'W', 'T', 'F', 'S', 'S']
+        : ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+    Widget cell(int number) {
+      if (number < 1 || number > days) {
+        return const Expanded(child: SizedBox.shrink());
+      }
+      final date = DateTime(first.year, first.month, number);
+      final active = selected.day == number;
+      final current = DateUtils.isSameDay(date, today);
+      final occupied = tasks.any((t) => t.occursOn(date));
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: active,
+          label:
+              '${local.formatFullDate(date)}${occupied ? ", has tasks" : ""}',
+          excludeSemantics: true,
+          onTap: () => setState(() => _selectedDate = date),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => setState(() => _selectedDate = date),
+            child: Container(
+              margin: const EdgeInsets.all(1),
+              constraints: const BoxConstraints(minHeight: 42),
+              decoration: BoxDecoration(
+                color: active
+                    ? AppColors.primary
+                    : current
+                    ? AppColors.primaryLight
+                    : null,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    '$number',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: active || current
+                          ? FontWeight.bold
+                          : FontWeight.w500,
+                      color: active ? Colors.white : AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Container(
+                    width: 5,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: !occupied
+                          ? Colors.transparent
+                          : active
+                          ? Colors.white
+                          : AppColors.primary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
+      children: [
+        Material(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    IconButton(
+                      tooltip: 'Previous month',
+                      onPressed: first.year == 1900 && first.month == 1
+                          ? null
+                          : () => _shiftMonth(-1),
+                      icon: const Icon(Icons.chevron_left),
+                    ),
+                    Expanded(
+                      child: TextButton(
+                        onPressed: _jumpToDate,
+                        child: Text(
+                          _monthYearLabel(first),
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Next month',
+                      onPressed: first.year == 2200 && first.month == 12
+                          ? null
+                          : () => _shiftMonth(1),
+                      icon: const Icon(Icons.chevron_right),
+                    ),
+                  ],
+                ),
+                Row(
+                  children: [
+                    for (final day in week)
+                      Expanded(
+                        child: Center(
+                          child: Text(
+                            day,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textSecondary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                for (int start = 1 - offset; start <= days; start += 7)
+                  Row(children: [for (int i = 0; i < 7; i++) cell(start + i)]),
+              ],
+            ),
+          ),
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '${local.formatMediumDate(selected)} · ${agenda.length} ${agenda.length == 1 ? "task" : "tasks"}',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            TextButton(
+              onPressed: () => setState(() => _selectedDate = today),
+              child: const Text('Today'),
+            ),
+          ],
+        ),
+        if (agenda.isEmpty) const Center(child: Text('No tasks on this date.')),
+        for (final task in agenda)
+          PlannerTaskCard(
+            task: task,
+            now: today,
+            occurrence: selected,
+            onOpen: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => TaskDetailScreen(
+                  store: store,
+                  task: task,
+                  occurrenceDate: selected,
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 
@@ -385,34 +559,35 @@ class _CalendarScreenState extends State<CalendarScreen>
     final dayRoutines = dayEntries.where((t) => t.isRoutine).toList()
       ..sort((a, b) => _start(a).compareTo(_start(b)));
 
-    return Column(
-      children: [
+    return CustomScrollView(
+      slivers: [
         if (dayDeadlines.isNotEmpty)
-          Container(
-            width: double.infinity,
-            color: AppColors.surface,
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'DEADLINES DUE',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textSecondary,
-                    letterSpacing: 0.8,
+          SliverToBoxAdapter(
+            child: Container(
+              width: double.infinity,
+              color: AppColors.surface,
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'DEADLINES DUE',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textSecondary,
+                      letterSpacing: 0.8,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                ...dayDeadlines.map((task) => _buildDeadlineBanner(task)),
-              ],
+                  const SizedBox(height: 6),
+                  ...dayDeadlines.map((task) => _buildDeadlineBanner(task)),
+                ],
+              ),
             ),
           ),
-
-        Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.all(16),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+          sliver: SliverList.builder(
             itemCount: 24,
             itemBuilder: (context, hour) {
               final hourRoutines = dayRoutines
@@ -570,6 +745,36 @@ class _CalendarScreenState extends State<CalendarScreen>
                             .where((t) => t.isDeadline && t.occursOn(day))
                             .toList();
 
+                        if (dayDeadlines.length > 1) {
+                          return Expanded(
+                            child: Semantics(
+                              button: true,
+                              label:
+                                  '${dayDeadlines.length} deadlines on ${MaterialLocalizations.of(context).formatMediumDate(day)}',
+                              child: InkWell(
+                                onTap: () => _openGroup(day, dayDeadlines),
+                                child: Container(
+                                  alignment: Alignment.center,
+                                  margin: const EdgeInsets.symmetric(
+                                    horizontal: 1,
+                                  ),
+                                  height: 44,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primaryLight,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    '${dayDeadlines.length}',
+                                    style: const TextStyle(
+                                      color: AppColors.primaryDark,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        }
                         return Expanded(
                           child: Column(
                             children: dayDeadlines.map((task) {
@@ -806,17 +1011,27 @@ class _CalendarScreenState extends State<CalendarScreen>
               child: ListView(
                 shrinkWrap: true,
                 children: [
-                  const ListTile(title: Text('Overlapping routines')),
+                  ListTile(
+                    title: Text(
+                      tasks.first.isDeadline
+                          ? 'Deadlines · ${MaterialLocalizations.of(context).formatMediumDate(day)}'
+                          : 'Overlapping routines',
+                    ),
+                  ),
                   for (final t in tasks)
                     ListTile(
                       leading: Icon(
                         t.isCompletedOn(day)
                             ? Icons.check_circle
+                            : t.isDeadline
+                            ? Icons.event_outlined
                             : Icons.schedule,
                       ),
                       title: Text(t.title),
                       subtitle: Text(
-                        '${t.startTime?.format()} – ${t.endTime?.format()}',
+                        t.isDeadline
+                            ? t.category
+                            : '${t.startTime?.format()} – ${t.endTime?.format()}',
                       ),
                       onTap: () => Navigator.pop(ctx, t),
                     ),

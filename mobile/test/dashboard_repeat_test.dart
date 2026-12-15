@@ -47,6 +47,7 @@ void main() {
       model.Task? saved;
       Future<void> tap(String label) async {
         final target = find.text(label);
+        await tester.pumpAndSettle();
         await tester.ensureVisible(target);
         await tester.pumpAndSettle();
         await tester.tap(target);

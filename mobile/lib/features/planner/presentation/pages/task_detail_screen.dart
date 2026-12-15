@@ -47,6 +47,7 @@ class TaskDetailScreen extends StatelessWidget {
             actions: [
               if (!store.offlineMode) ...[
                 IconButton(
+                  tooltip: "Edit task",
                   icon: const Icon(
                     Icons.edit_outlined,
                     color: AppColors.primary,
@@ -65,6 +66,7 @@ class TaskDetailScreen extends StatelessWidget {
                   },
                 ),
                 IconButton(
+                  tooltip: "Delete task",
                   icon: const Icon(
                     Icons.delete_outline,
                     color: AppColors.error,
@@ -74,6 +76,33 @@ class TaskDetailScreen extends StatelessWidget {
               ],
             ],
           ),
+          bottomNavigationBar:
+              !store.offlineMode && currentTask.canCompleteOn(targetDate)
+              ? SafeArea(
+                  top: false,
+                  minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      if (currentTask.id != null) {
+                        store.toggleComplete(currentTask.id!, date: targetDate);
+                      }
+                      Navigator.pop(context);
+                    },
+                    icon: Icon(
+                      isDone ? Icons.replay : Icons.check_circle_outline,
+                    ),
+                    label: Text(isDone ? 'Reopen Task' : 'Mark as Complete'),
+                    style: ElevatedButton.styleFrom(
+                      foregroundColor: isDone
+                          ? AppColors.textPrimary
+                          : Colors.white,
+                      backgroundColor: isDone
+                          ? AppColors.warning
+                          : AppColors.success,
+                    ),
+                  ),
+                )
+              : null,
           body: SingleChildScrollView(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -155,6 +184,7 @@ class TaskDetailScreen extends StatelessWidget {
                       if (currentTask.description != null &&
                           currentTask.description!.isNotEmpty) ...[
                         const SizedBox(height: 8),
+                        _buildSectionLabel('Description'),
                         Text(
                           currentTask.description!,
                           style: const TextStyle(
@@ -237,26 +267,6 @@ class TaskDetailScreen extends StatelessWidget {
                     ),
                   ),
                 ],
-                const SizedBox(height: 32),
-
-                if (!store.offlineMode && currentTask.canCompleteOn(targetDate))
-                  ElevatedButton.icon(
-                    onPressed: () {
-                      if (currentTask.id != null) {
-                        store.toggleComplete(currentTask.id!, date: targetDate);
-                      }
-                      Navigator.pop(context);
-                    },
-                    icon: Icon(
-                      isDone ? Icons.replay : Icons.check_circle_outline,
-                    ),
-                    label: Text(isDone ? 'Reopen Task' : 'Mark as Complete'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: isDone
-                          ? AppColors.warning
-                          : AppColors.success,
-                    ),
-                  ),
               ],
             ),
           ),

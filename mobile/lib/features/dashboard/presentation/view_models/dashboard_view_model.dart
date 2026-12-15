@@ -17,18 +17,6 @@ class DashboardState {
     this.done,
     this.readOnly,
   );
-  static String deadlineLabel(DateTime due, DateTime today, String date) {
-    DateTime day(DateTime d) => DateTime.utc(d.year, d.month, d.day);
-    final days = day(due).difference(day(today)).inDays;
-    return switch (days) {
-      0 => 'Due today',
-      1 => 'Tomorrow · $date',
-      -1 => 'Overdue by 1 day · $date',
-      < 0 => 'Overdue by ${-days} days · $date',
-      _ => 'In $days days · $date',
-    };
-  }
-
   int get pending => today.length - done;
   double get progress => today.isEmpty ? 0 : done / today.length;
   String get greeting => now.hour < 12

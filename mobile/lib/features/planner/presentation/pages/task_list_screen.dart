@@ -4,7 +4,7 @@ import '../../../../app/app_theme.dart';
 import '../../data/models/task_model.dart';
 import '../../data/repositories/task_store.dart';
 import '../../data/repositories/live_planner.dart';
-import '../../../../core/widgets/priority_badge.dart';
+import '../widgets/planner_task_card.dart';
 import '../../../../core/widgets/empty_state.dart';
 import 'add_task_screen.dart';
 import 'task_detail_screen.dart';
@@ -30,11 +30,10 @@ class _TaskListScreenState extends State<TaskListScreen> {
     super.dispose();
   }
 
-  List<Task> _filterTasks(List<Task> all) {
+  List<Task> _filterTasks(List<Task> all, String filter, DateTime today) {
     return all.where((t) {
-      final today = DateTime.now();
       final isDoneToday = t.isCompletedOn(today);
-      final matchesStatus = switch (_selectedFilter) {
+      final matchesStatus = switch (filter) {
         'pending' =>
           t.canCompleteOn(today) && !isDoneToday && !t.overdueAt(today),
         'done' => isDoneToday,
@@ -58,7 +57,12 @@ class _TaskListScreenState extends State<TaskListScreen> {
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) {
-        final filtered = _filterTasks(store.tasks);
+        final now = DateTime.now();
+        final lists = {
+          for (final filter in ['all', 'pending', 'done', 'overdue'])
+            filter: _filterTasks(store.tasks, filter, now),
+        };
+        final filtered = lists[_selectedFilter]!;
 
         return Scaffold(
           backgroundColor: AppColors.background,
@@ -84,6 +88,7 @@ class _TaskListScreenState extends State<TaskListScreen> {
                   icon: const Icon(Icons.refresh),
                 ),
               IconButton(
+                tooltip: _isSearching ? "Close search" : "Search tasks",
                 icon: Icon(_isSearching ? Icons.close : Icons.search),
                 onPressed: () {
                   setState(() {
@@ -96,6 +101,7 @@ class _TaskListScreenState extends State<TaskListScreen> {
                 },
               ),
               IconButton(
+                tooltip: "Filter by category",
                 icon: const Icon(Icons.filter_list),
                 onPressed: _showCategoryFilterSheet,
               ),
@@ -105,50 +111,68 @@ class _TaskListScreenState extends State<TaskListScreen> {
             children: [
               if (widget.store == null && store.offlineMode)
                 _buildOfflineBanner(),
-              _buildFilterChips(),
-              _buildStatsRow(store),
+              _buildFilterChips(lists),
+              if (_selectedCategory != 'All')
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 16),
+                    child: InputChip(
+                      label: Text(_selectedCategory),
+                      onDeleted: () =>
+                          setState(() => _selectedCategory = 'All'),
+                    ),
+                  ),
+                ),
               Expanded(
                 child: filtered.isEmpty
                     ? const EmptyState(
                         icon: Icons.check_circle_outline,
                         title: 'No tasks here!',
-                        subtitle: 'Tap the + button to add a new task.',
+                        subtitle: 'Try another filter or search term.',
                       )
                     : ListView.builder(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 8,
-                        ),
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
                         itemCount: filtered.length,
                         itemBuilder: (context, index) {
                           final task = filtered[index];
-                          return _TaskCard(
+                          final card = PlannerTaskCard(
                             task: task,
-                            offlineMode:
-                                store.offlineMode || widget.store != null,
-                            onToggle: (_) {
-                              if (store.offlineMode) {
-                                _showOfflineToast();
-                                return;
-                              }
-                              if (task.id != null) {
-                                store.toggleComplete(task.id!);
-                              }
-                            },
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => TaskDetailScreen(
-                                    store: widget.store,
-                                    task: task,
-                                  ),
+                            now: now,
+                            onToggle:
+                                store.offlineMode ||
+                                    task.id == null ||
+                                    !task.canCompleteOn(now)
+                                ? null
+                                : () =>
+                                      store.toggleComplete(task.id!, date: now),
+                            onOpen: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => TaskDetailScreen(
+                                  store: widget.store,
+                                  task: task,
                                 ),
-                              );
-                            },
-                            onDelete: () {
-                              if (task.id != null) store.deleteTask(task.id!);
-                            },
+                              ),
+                            ),
+                          );
+                          if (widget.store != null ||
+                              store.offlineMode ||
+                              task.id == null) {
+                            return card;
+                          }
+                          return Dismissible(
+                            key: ValueKey(task.id),
+                            direction: DismissDirection.endToStart,
+                            onDismissed: (_) => store.deleteTask(task.id!),
+                            background: const Align(
+                              alignment: Alignment.centerRight,
+                              child: Icon(
+                                Icons.delete_outline,
+                                color: AppColors.error,
+                              ),
+                            ),
+                            child: card,
                           );
                         },
                       ),
@@ -248,271 +272,53 @@ class _TaskListScreenState extends State<TaskListScreen> {
     );
   }
 
-  Widget _buildFilterChips() {
-    final filters = ['all', 'pending', 'done', 'overdue'];
-    return Container(
-      color: AppColors.surface,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: filters.map((filter) {
-            final isSelected = _selectedFilter == filter;
-            return Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: FilterChip(
-                label: Text(
-                  filter[0].toUpperCase() + filter.substring(1),
-                  style: TextStyle(
-                    color: isSelected ? Colors.white : AppColors.textSecondary,
-                    fontSize: 13,
-                    fontWeight: isSelected
-                        ? FontWeight.w600
-                        : FontWeight.normal,
-                  ),
-                ),
-                selected: isSelected,
-                onSelected: (_) => setState(() => _selectedFilter = filter),
-                backgroundColor: AppColors.primaryLight,
-                selectedColor: AppColors.primary,
-                showCheckmark: false,
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-              ),
-            );
-          }).toList(),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStatsRow(TaskStore store) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+  Widget _buildFilterChips(Map<String, List<Task>> lists) => Material(
+    color: Colors.white,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
       child: Row(
         children: [
-          _StatChip(
-            label: 'Pending',
-            count: store.pendingCount,
-            color: AppColors.warning,
-          ),
-          const SizedBox(width: 8),
-          _StatChip(
-            label: 'Done',
-            count: store.completedCount,
-            color: AppColors.success,
-          ),
-          const SizedBox(width: 8),
-          _StatChip(
-            label: 'Overdue',
-            count: store.overdueCount,
-            color: AppColors.error,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StatChip extends StatelessWidget {
-  final String label;
-  final int count;
-  final Color color;
-
-  const _StatChip({
-    required this.label,
-    required this.count,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            '$count $label',
-            style: TextStyle(
-              color: color,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TaskCard extends StatelessWidget {
-  final Task task;
-  final bool offlineMode;
-  final ValueChanged<bool> onToggle;
-  final VoidCallback onTap;
-  final VoidCallback onDelete;
-
-  const _TaskCard({
-    required this.task,
-    required this.offlineMode,
-    required this.onToggle,
-    required this.onTap,
-    required this.onDelete,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final isDoneToday = task.isCompletedOn(DateTime.now());
-    return Dismissible(
-      key: Key(task.id ?? task.title),
-      direction: offlineMode
-          ? DismissDirection.none
-          : DismissDirection.endToStart,
-      background: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        decoration: BoxDecoration(
-          color: AppColors.error.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: const Icon(Icons.delete_outline, color: AppColors.error),
-      ),
-      onDismissed: (_) => onDelete(),
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Row(
-            children: [
-              GestureDetector(
-                onTap: task.canCompleteOn(DateTime.now())
-                    ? () => onToggle(!isDoneToday)
-                    : null,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  width: 24,
-                  height: 24,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: isDoneToday ? AppColors.primary : Colors.transparent,
-                    border: Border.all(
-                      color: isDoneToday
-                          ? AppColors.primary
-                          : AppColors.textHint,
-                      width: 2,
+          for (final key in lists.keys)
+            Expanded(
+              child: Semantics(
+                selected: _selectedFilter == key,
+                child: TextButton(
+                  onPressed: () => setState(() => _selectedFilter = key),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 5),
+                    minimumSize: const Size(0, 48),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
                     ),
+                    backgroundColor: _selectedFilter == key
+                        ? AppColors.primary
+                        : Colors.transparent,
+                    foregroundColor: _selectedFilter == key
+                        ? Colors.white
+                        : AppColors.textSecondary,
                   ),
-                  child: isDoneToday
-                      ? const Icon(Icons.check, size: 14, color: Colors.white)
-                      : null,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      task.title,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: isDoneToday
-                            ? AppColors.textHint
-                            : AppColors.textPrimary,
-                        decoration: isDoneToday
-                            ? TextDecoration.lineThrough
-                            : null,
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 3,
+                    children: [
+                      Text(
+                        key[0].toUpperCase() + key.substring(1),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        PriorityBadge(priority: task.priority),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.primaryLight,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            task.category,
-                            style: const TextStyle(
-                              fontSize: 11,
-                              color: AppColors.primary,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        const Icon(
-                          Icons.access_time,
-                          size: 12,
-                          color: AppColors.textHint,
-                        ),
-                        const SizedBox(width: 2),
-                        Text(
-                          task.isRepeatingRoutine
-                              ? (task.occursOn(DateTime.now())
-                                    ? 'Today'
-                                    : 'Repeating')
-                              : _formatDate(task.dueDate),
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: _isOverdue(task)
-                                ? AppColors.error
-                                : AppColors.textHint,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                      Text(
+                        '(${lists[key]!.length})',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              const Icon(Icons.chevron_right, color: AppColors.textHint),
-            ],
-          ),
-        ),
+            ),
+        ],
       ),
-    );
-  }
-
-  bool _isOverdue(Task task) => task.overdueAt(DateTime.now());
-
-  String _formatDate(DateTime date) {
-    final now = DateTime.now();
-    final diff = DateTime(
-      date.year,
-      date.month,
-      date.day,
-    ).difference(DateTime(now.year, now.month, now.day)).inDays;
-    if (diff == 0) return 'Today';
-    if (diff == 1) return 'Tomorrow';
-    if (diff == -1) return 'Yesterday';
-    return '${date.day}/${date.month}';
-  }
+    ),
+  );
 }

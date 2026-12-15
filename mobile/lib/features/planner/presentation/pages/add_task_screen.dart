@@ -135,15 +135,35 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
           onPressed: () => Navigator.pop(context),
         ),
       ),
+      bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
+          ? null
+          : SafeArea(
+              top: false,
+              minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: ElevatedButton.icon(
+                onPressed: _saveTask,
+                icon: const Icon(Icons.save_outlined),
+                label: Text(
+                  isEditing
+                      ? 'Update Task'
+                      : (_entryType == 'routine'
+                            ? 'Save Routine Activity'
+                            : 'Save Deadline Task'),
+                ),
+              ),
+            ),
       body: Form(
         key: _formKey,
         child: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildEntryTypeSwitcher(),
-              const SizedBox(height: 20),
+              if (!isEditing) ...[
+                _buildEntryTypeSwitcher(),
+                const SizedBox(height: 20),
+              ],
 
               _buildSectionLabel(
                 _entryType == 'routine' ? 'ROUTINE TITLE' : 'TASK TITLE',
@@ -237,19 +257,6 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
               const SizedBox(height: 12),
 
               _buildPhotoPicker(),
-              const SizedBox(height: 28),
-
-              ElevatedButton.icon(
-                onPressed: _saveTask,
-                icon: const Icon(Icons.save_outlined),
-                label: Text(
-                  isEditing
-                      ? 'Update Task'
-                      : (_entryType == 'routine'
-                            ? 'Save Routine Activity'
-                            : 'Save Deadline Task'),
-                ),
-              ),
               const SizedBox(height: 16),
             ],
           ),
@@ -333,12 +340,12 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Text(
-        label,
+        label[0] + label.substring(1).toLowerCase(),
         style: const TextStyle(
-          fontSize: 11,
+          fontSize: 14,
           fontWeight: FontWeight.w700,
-          color: AppColors.textSecondary,
-          letterSpacing: 0.6,
+          color: AppColors.textPrimary,
+          letterSpacing: 0,
         ),
       ),
     );
@@ -408,19 +415,24 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                     width: isSelected ? 2 : 1,
                   ),
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Icon(
                       icon,
                       size: 14,
-                      color: isSelected ? color : AppColors.textHint,
+                      color: isSelected
+                          ? Color.lerp(color, Colors.black, 0.42)
+                          : AppColors.textSecondary,
                     ),
                     const SizedBox(width: 4),
                     Text(
                       value[0].toUpperCase() + value.substring(1),
                       style: TextStyle(
-                        color: isSelected ? color : AppColors.textHint,
+                        color: isSelected
+                            ? Color.lerp(color, Colors.black, 0.42)
+                            : AppColors.textSecondary,
                         fontSize: 13,
                         fontWeight: isSelected
                             ? FontWeight.w700
