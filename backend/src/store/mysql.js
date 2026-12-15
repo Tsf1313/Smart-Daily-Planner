@@ -444,6 +444,13 @@ class MysqlStore {
     return { id, mimeType: file.mimetype, sizeBytes: file.size, createdAt: new Date().toISOString() };
   }
 
+  async ownsPhoto(ownerId, id) {
+    const [rows] = await this.pool.execute(
+      "SELECT id FROM photos WHERE owner_id = ? AND id = ? LIMIT 1", [ownerId, id],
+    );
+    return rows.length > 0;
+  }
+
   async getPhoto(ownerId, id) {
     const [rows] = await this.pool.execute(
       "SELECT mime_type AS mimeType, storage_path AS storagePath, size_bytes AS sizeBytes, created_at AS createdAt FROM photos WHERE owner_id = ? AND id = ?",

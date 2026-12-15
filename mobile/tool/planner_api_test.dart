@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -49,7 +50,13 @@ void main() {
 
       await store.refresh();
       final day = DateTime.now().add(const Duration(days: 2));
+      final original = File('${folder.path}/test.png');
+      final bytes = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      );
+      await original.writeAsBytes(bytes);
       final task = Task(
+        photoPath: original.path,
         title: 'Report',
         locationName: 'Library pin',
         latitude: 2.32,
@@ -61,9 +68,13 @@ void main() {
       store.addTask(task);
       await settle();
       final id = store.tasks.single.id!;
+      await original.delete();
+      final copy = File(store.tasks.single.photoPath!);
+      expect(await copy.readAsBytes(), bytes);
       store.updateTask(store.tasks.single.copyWith(title: 'Changed'));
       await settle();
       expect(store.tasks.single.title, 'Changed');
+      expect(await File(store.tasks.single.photoPath!).readAsBytes(), bytes);
       expect(store.tasks.single.locationName, 'Library pin');
       expect(store.tasks.single.facilityId, isNull);
       expect(store.tasks.single.latitude, 2.32);
@@ -74,6 +85,7 @@ void main() {
       store.deleteTask(id);
       await settle();
       expect(store.tasks, isEmpty);
+      expect(await copy.exists(), isFalse);
       store.addTask(
         Task(
           title: 'Study',
@@ -99,9 +111,35 @@ void main() {
       store.toggleComplete(routine, date: day.add(const Duration(days: 1)));
       await settle();
       expect(store.tasks.single.completedDates, hasLength(1));
+      store.toggleComplete(routine, date: day);
+      await settle();
+      expect(store.tasks.single.isCompletedOn(day), isFalse);
       store.deleteTask(routine);
       await settle();
       expect(store.tasks, isEmpty);
+      final last = DateTime(day.year, day.month, day.day + 2);
+      store.addTask(
+        Task(
+          title: 'Reading',
+          type: 'routine',
+          category: 'Study',
+          priority: 'medium',
+          dueDate: day,
+          startTime: const TimeOfDay(hour: 8, minute: 0),
+          endTime: const TimeOfDay(hour: 9, minute: 0),
+          repeatRule: 'daily',
+          repeatUntil: last,
+        ),
+      );
+      await settle();
+      final daily = store.tasks.single;
+      expect(daily.occursOn(last), isTrue);
+      expect(daily.occursOn(last.add(const Duration(days: 1))), isFalse);
+      store.toggleComplete(daily.id!, date: day);
+      await settle();
+      await store.refresh();
+      expect(store.tasks.single.isCompletedOn(day), isTrue);
+      expect(store.tasks.single.isCompletedOn(last), isFalse);
     },
   );
 }

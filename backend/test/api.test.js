@@ -339,3 +339,25 @@ test("profile picture upload, replacement, isolation and removal", async (t) => 
   assert.equal((await send("DELETE")).status, 204);
   assert.equal((await send("GET")).status, 204);
 });
+
+test("task photos stay private on download, creation and edit", async (t) => {
+  const { base, server } = await startApp();
+  t.after(() => server.close());
+  const form = new FormData();
+  form.append("file", new Blob([Buffer.from([255, 216, 255, 217])], { type: "image/jpeg" }), "test.jpg");
+  const uploaded = await fetch(base + "/api/v1/photos", {
+    method: "POST", headers: { Authorization: "Bearer student" }, body: form,
+  });
+  assert.equal(uploaded.status, 201);
+  const { data: { id: photoId } } = await uploaded.json();
+  const headers = { Authorization: "Bearer student-b" };
+  const entries = "/api/v1/entries";
+  const task = { kind: "deadline", title: "Study", dueDate: "2026-12-17" };
+  assert.equal((await request(base, "GET", "/api/v1/photos/" + photoId, { headers })).response.status, 404);
+  assert.equal((await request(base, "POST", entries, { headers, body: { ...task, photoId } })).response.status, 404);
+  const own = await request(base, "POST", entries, { headers, body: task });
+  assert.equal(own.response.status, 201);
+  const url = entries + "/" + own.body.data.id;
+  assert.equal((await request(base, "PATCH", url, { headers, body: { photoId } })).response.status, 404);
+  assert.equal((await request(base, "GET", url, { headers })).body.data.photoId, null);
+});

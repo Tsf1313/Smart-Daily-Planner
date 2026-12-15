@@ -147,7 +147,16 @@ class LivePlanner extends TaskStore {
             final res = await api.client
                 .get(uri, headers: await api.headers(uri))
                 .timeout(const Duration(seconds: 12));
-            if (res.statusCode == 200) await file.writeAsBytes(res.bodyBytes);
+            if (res.statusCode == 401 || res.statusCode == 403) {
+              throw ApiFailure(res.statusCode);
+            }
+            if (res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
+              final temp = File('${file.path}.part');
+              await temp.writeAsBytes(res.bodyBytes, flush: true);
+              await temp.rename(file.path);
+            }
+          } on ApiFailure {
+            rethrow;
           } on Exception {
             /* Keep the entry available while the photo is offline. */
           }
@@ -184,6 +193,7 @@ class LivePlanner extends TaskStore {
       }
       if (closed) return;
       await applyRows(rows, root, online: true);
+      if (closed) return;
       offlineMode = false;
 
       if (!closed) {
@@ -201,6 +211,14 @@ class LivePlanner extends TaskStore {
         final tmp = File('${root.path}/data.tmp');
         await tmp.writeAsString(jsonEncode(rows), flush: true);
         await tmp.rename('${root.path}/data.json');
+        final keep = items.map((task) => task.photoPath).toSet();
+        await for (final file in root.list()) {
+          if (file is File &&
+              file.path.endsWith('.img') &&
+              !keep.contains(file.path)) {
+            await file.delete();
+          }
+        }
       } on FileSystemException {
         report('Offline copy could not be updated.');
       }
@@ -210,11 +228,12 @@ class LivePlanner extends TaskStore {
         items = [];
         offlineMode = true;
         await PlannerReminders.replace([]).catchError((Object _) {});
-        final file = File('${(await folder()).path}/data.json');
-        if (await file.exists()) await file.delete();
+        final root = await folder();
+        await root.delete(recursive: true);
         report('Access denied. Sign in again.');
       } else if ((e is FirebaseAuthException &&
               e.code == "network-request-failed") ||
+          (e is ApiFailure && const {502, 503, 504}.contains(e.status)) ||
           e is SocketException ||
           e is http.ClientException ||
           e is TimeoutException) {
@@ -232,6 +251,8 @@ class LivePlanner extends TaskStore {
         report(
           saved
               ? 'Saved. Refresh to see changes.'
+              : change != null
+              ? 'Connection lost. Refresh before retrying the change.'
               : 'Offline. Showing saved tasks only.',
         );
       } else {

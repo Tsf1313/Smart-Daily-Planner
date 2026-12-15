@@ -116,6 +116,67 @@ void main() {
       expect(writes, 0);
     },
   );
+  test('503 restores read-only photos, denies writes, and clears denied account only', () async {
+    final dir = await Directory.systemTemp.createTemp();
+    addTearDown(() => dir.delete(recursive: true));
+    int status = 200, writes = 0;
+    LivePlanner open(String id) => LivePlanner(
+      PlannerClient(
+        Uri.parse('https://example.org/api/v1/'),
+        MockClient((req) async {
+          if (req.method != 'GET') writes++;
+          if (status != 200) return http.Response('', status);
+          if (req.url.path.contains('/photos/')) return http.Response(id, 200);
+          return http.Response(
+            jsonEncode({
+              'data': {
+                'total': 1,
+                'items': [
+                  {...deadline, 'photoId': 'photo', 'title': id},
+                ],
+              },
+            }),
+            200,
+          );
+        }),
+        () async => id,
+      ),
+      DeadlineCache(id, directory: () async => dir),
+      (_) {},
+    );
+    final a = open('a'), b = open('b');
+    await a.refresh();
+    await b.refresh();
+    final fileA = File(a.tasks.single.photoPath!),
+        fileB = File(b.tasks.single.photoPath!);
+    expect(await fileA.readAsString(), 'a');
+    expect(await fileB.readAsString(), 'b');
+    status = 503;
+    await a.refresh();
+    expect(a.offlineMode, isTrue);
+    final restart = open('a');
+    await restart.refresh();
+    expect(restart.tasks.single.title, 'a');
+    expect(await File(restart.tasks.single.photoPath!).readAsString(), 'a');
+    final t = restart.tasks.single;
+    restart.addTask(t);
+    restart.updateTask(t);
+    restart.deleteTask(t.id!);
+    restart.toggleComplete(t.id!);
+    await Future<void>.delayed(Duration.zero);
+    expect(writes, 0);
+    status = 200;
+    await restart.refresh();
+    expect(restart.offlineMode, isFalse);
+    status = 403;
+    await restart.refresh();
+    expect(restart.tasks, isEmpty);
+    expect(await fileA.exists(), isFalse);
+    expect(await fileB.exists(), isTrue);
+    status = 503;
+    await restart.refresh();
+    expect(restart.tasks, isEmpty);
+  });
   testWidgets('signed in planner tabs use account data, no sample entries', (
     tester,
   ) async {

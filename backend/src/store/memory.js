@@ -267,6 +267,10 @@ class MemoryStore {
     return { id, mimeType: photo.mimeType, sizeBytes: photo.sizeBytes, createdAt: photo.createdAt };
   }
 
+  async ownsPhoto(ownerId, id) {
+    return this.photos.get(id)?.ownerId === ownerId;
+  }
+
   async getPhoto(ownerId, id) {
     const photo = this.photos.get(id);
     return photo && photo.ownerId === ownerId ? photo : null;

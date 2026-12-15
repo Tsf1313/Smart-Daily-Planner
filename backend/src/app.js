@@ -96,6 +96,10 @@ function createApp(options = {}) {
     if (!validation.valid) {
       return errorResponse(response, 400, "VALIDATION_ERROR", "Please check the submitted fields.", validation.details);
     }
+    const { photoId } = validation.value;
+    if (photoId != null && !await store.ownsPhoto(request.profile.id, photoId)) {
+      return errorResponse(response, 404, "NOT_FOUND", "Photo not found.");
+    }
     const entry = await store.createEntry(request.profile.id, validation.value);
     response.status(201).json({ data: entry });
   });
@@ -149,6 +153,10 @@ function createApp(options = {}) {
       return errorResponse(response, 400, "VALIDATION_ERROR", "Please check the submitted fields.", {
         kind: "Kind cannot change after creation.",
       });
+    }
+    const { photoId } = validation.value;
+    if (photoId != null && !await store.ownsPhoto(request.profile.id, photoId)) {
+      return errorResponse(response, 404, "NOT_FOUND", "Photo not found.");
     }
     const entry = await store.updateEntry(request.profile.id, request.params.id, validation.value);
     response.json({ data: entry });
