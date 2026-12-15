@@ -1,3 +1,9 @@
+import 'dart:typed_data';
+
+import 'package:image_picker/image_picker.dart';
+
+import '../../data/profile_photo.dart';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,7 +11,8 @@ import '../../../auth/presentation/pages/auth_style.dart'
     show gradient, purple, ink, paper, muted, tint, type, AuthButton;
 
 class ProfilePage extends StatefulWidget {
-  const ProfilePage({super.key, required this.user});
+  const ProfilePage({super.key, required this.user, required this.photos});
+  final ProfilePhoto photos;
   final User user;
   @override
   State<ProfilePage> createState() => _ProfilePageState();
@@ -13,6 +20,30 @@ class ProfilePage extends StatefulWidget {
 
 class _ProfilePageState extends State<ProfilePage> {
   bool busy = false;
+  Uint8List? photo;
+  bool loading = true, failed = false;
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    try {
+      final data = await widget.photos.load();
+      if (mounted) {
+        setState(() {
+          photo = data;
+          failed = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => failed = true);
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
   Future<void> confirm(bool logout) async {
     final email = widget.user.email;
     final label = logout ? 'Log Out' : 'Send Reset Link';
@@ -71,7 +102,20 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
           child: Column(
             children: [
-              _Avatar(name),
+              _Avatar(name, photo),
+              if (failed)
+                TextButton(
+                  onPressed: loading
+                      ? null
+                      : () {
+                          setState(() => loading = true);
+                          load();
+                        },
+                  child: const Text(
+                    'Photo unavailable · Retry',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ),
               const SizedBox(height: 12),
               Text(
                 name.isEmpty ? 'Student' : name,
@@ -101,7 +145,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       leading: const Icon(Icons.person_outline, color: purple),
                       title: Text('Edit Profile', style: type(15)),
                       trailing: const Icon(Icons.chevron_right),
-                      onTap: busy
+                      onTap: busy || loading
                           ? null
                           : () async {
                               final saved = await Navigator.push<bool>(
@@ -111,6 +155,16 @@ class _ProfilePageState extends State<ProfilePage> {
                                     name: name,
                                     email: email,
                                     save: user.updateDisplayName,
+                                    initialPhoto: photo,
+                                    savePhoto: (bytes) async {
+                                      await widget.photos.save(bytes);
+                                      if (mounted) {
+                                        setState(() {
+                                          photo = bytes;
+                                          failed = false;
+                                        });
+                                      }
+                                    },
                                   ),
                                 ),
                               );
@@ -159,11 +213,14 @@ class _ProfilePageState extends State<ProfilePage> {
 }
 
 class _Avatar extends StatelessWidget {
-  const _Avatar(this.name);
+  const _Avatar(this.name, this.photo);
+  final Uint8List? photo;
   final String name;
   @override
   Widget build(BuildContext context) => CircleAvatar(
     radius: 40,
+    foregroundImage: photo == null ? null : MemoryImage(photo!),
+    onForegroundImageError: photo == null ? null : (_, _) {},
     backgroundColor: tint,
     child: name.isEmpty
         ? const Icon(Icons.person, color: purple)
@@ -180,7 +237,13 @@ class EditProfilePage extends StatefulWidget {
     required this.name,
     required this.email,
     required this.save,
+    this.initialPhoto,
+    this.savePhoto,
+    this.pickPhoto,
   });
+  final Uint8List? initialPhoto;
+  final Future<void> Function(Uint8List?)? savePhoto;
+  final Future<Uint8List?> Function(ImageSource)? pickPhoto;
   final String name, email;
   final Future<void> Function(String) save;
   @override
@@ -191,6 +254,69 @@ class _EditProfilePageState extends State<EditProfilePage> {
   late final controller = TextEditingController(text: widget.name);
   bool busy = false;
   String? error;
+  late Uint8List? photo = widget.initialPhoto;
+  Future<void> choose() async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Take photo'),
+              onTap: () => Navigator.pop(ctx, 'camera'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choose from gallery'),
+              onTap: () => Navigator.pop(ctx, 'gallery'),
+            ),
+            if (photo != null)
+              ListTile(
+                leading: const Icon(Icons.delete_outline, color: Colors.red),
+                title: const Text('Remove photo'),
+                onTap: () => Navigator.pop(ctx, 'remove'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'remove') {
+      setState(() => photo = null);
+      return;
+    }
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final source = action == 'camera'
+          ? ImageSource.camera
+          : ImageSource.gallery;
+      Uint8List? bytes;
+      if (widget.pickPhoto != null) {
+        bytes = await widget.pickPhoto!(source);
+      } else {
+        final image = await ImagePicker().pickImage(
+          source: source,
+          maxWidth: 1024,
+          maxHeight: 1024,
+          requestFullMetadata: false,
+        );
+        if (image != null) bytes = await squarePhoto(await image.readAsBytes());
+      }
+      if (mounted && bytes != null) setState(() => photo = bytes);
+    } catch (_) {
+      if (mounted) {
+        setState(() => error = 'Unable to open this photo. Try another image.');
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   @override
   void dispose() {
     controller.dispose();
@@ -200,7 +326,8 @@ class _EditProfilePageState extends State<EditProfilePage> {
   Future<void> submit() async {
     if (busy) return;
     final value = controller.text.trim();
-    if (value.isEmpty) {
+    final changed = photo != widget.initialPhoto;
+    if (value.isEmpty && !(changed && widget.name.isEmpty)) {
       setState(() => error = 'Enter a display name.');
       return;
     }
@@ -209,7 +336,8 @@ class _EditProfilePageState extends State<EditProfilePage> {
       error = null;
     });
     try {
-      await widget.save(value);
+      if (value != widget.name.trim()) await widget.save(value);
+      if (changed) await widget.savePhoto!(photo);
       if (mounted && ModalRoute.of(context)?.isCurrent == true) {
         Navigator.pop(context, true);
       }
@@ -218,6 +346,13 @@ class _EditProfilePageState extends State<EditProfilePage> {
         setState(() {
           busy = false;
           error = e.message ?? 'Unable to save. Please try again.';
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          busy = false;
+          error = 'Photo could not be saved. Check your connection and retry.';
         });
       }
     }
@@ -235,7 +370,36 @@ class _EditProfilePageState extends State<EditProfilePage> {
       child: ListView(
         padding: const EdgeInsets.all(22),
         children: [
-          Center(child: _Avatar(widget.name)),
+          Center(
+            child: Stack(
+              children: [
+                _Avatar(widget.name, photo),
+                if (widget.savePhoto != null)
+                  Positioned(
+                    bottom: 0,
+                    right: 0,
+                    child: IconButton.filled(
+                      tooltip: 'Edit profile picture',
+                      onPressed: busy ? null : choose,
+                      icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                      style: IconButton.styleFrom(
+                        backgroundColor: purple,
+                        foregroundColor: Colors.white,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (widget.savePhoto != null)
+            TextButton(
+              onPressed: busy ? null : choose,
+              child: Text(
+                photo == null
+                    ? 'Add profile picture'
+                    : 'Change profile picture',
+              ),
+            ),
           const SizedBox(height: 28),
           Text('NAME', style: type(11, color: muted)),
           const SizedBox(height: 6),

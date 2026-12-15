@@ -24,6 +24,7 @@ class MemoryStore {
     this.entries = new Map();
     this.occurrences = new Map();
     this.photos = new Map();
+    this.avatars = new Map();
     this.actions = [];
     this.facilities = new Map([
       ["sample-library", {
@@ -241,6 +242,15 @@ class MemoryStore {
       })
       .filter((item) => item.distanceMeters <= radius)
       .sort((a, b) => a.distanceMeters - b.distanceMeters);
+  }
+
+  async getAvatar(ownerId) {
+    return this.avatars.get(ownerId);
+  }
+
+  async setAvatar(ownerId, bytes) {
+    if (bytes) this.avatars.set(ownerId, bytes);
+    else this.avatars.delete(ownerId);
   }
 
   async createPhoto(ownerId, file) {

@@ -1,3 +1,4 @@
+import 'features/profile/data/profile_photo.dart';
 import 'app/app_theme.dart';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -130,6 +131,6 @@ class _StudentHomeState extends State<StudentHome> {
     planner: planner,
     cache: cache,
     displayName: widget.user.displayName,
-    profile: ProfilePage(user: widget.user),
+    profile: ProfilePage(user: widget.user, photos: ProfilePhoto(api)),
   );
 }

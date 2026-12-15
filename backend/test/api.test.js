@@ -308,3 +308,34 @@ test("a past one-time routine is never moved to today by a calendar refresh", as
     startTime:"09:00",endTime:"10:00",weekdays:[],title:"Single class"});
   assert.deepEqual(await store.listOccurrences("student", {from:today, to:addDays(today,1)}), []);
 });
+
+test("avatar files survive reopening and stay separate per student", async (t) => {
+  const fs = require("node:fs/promises");
+  const { MysqlStore } = require("../src/store/mysql");
+  const root = await fs.mkdtemp(require("node:path").join(require("node:os").tmpdir(), "avatar-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const files = () => Object.assign(new MysqlStore({ on() {} }), { photoDirectory: root });
+  await files().setAvatar("a", Buffer.from("saved"));
+  assert.equal((await files().getAvatar("a")).toString(), "saved");
+  assert.equal(await files().getAvatar("b"), null);
+  await files().setAvatar("a", null);
+  assert.equal(await files().getAvatar("a"), null);
+});
+
+test("profile picture upload, replacement, isolation and removal", async (t) => {
+  const { base, server } = await startApp();
+  t.after(() => server.close());
+  const url = base + "/api/v1/me/avatar";
+  const send = (method, body, token = "student") => fetch(url, {
+    method, body, headers: { Authorization: "Bearer " + token, "Content-Type": "image/png" }
+  });
+  assert.equal((await send("PUT", Buffer.from("invalid"))).status, 415);
+  for (const color of [1, 2]) {
+    const bytes = Buffer.from(color === 1 ? "iVBORw0KGgoAAAANSUhEUgAAAYAAAAGAAQAAAACMvIgSAAAAKElEQVR4nO3BAQEAAACCIP+vbkhAAQAAAAAAAAAAAAAAAAAAAAAAfBlJgAABPXsumgAAAABJRU5ErkJggg==" : "iVBORw0KGgoAAAANSUhEUgAAAYAAAAGAAQAAAACMvIgSAAAAUklEQVR4nO3LMQ0AAAwDoPo33WrYuQR+0qMIgiAIgiAIgiAIgiAIgiAIgiAIgiAIgiAIgiAIgiAIgiAIgiAIgiAIgiAIgiAIgiAIgiAIgiD8DgPBfLwqQbCX1QAAAABJRU5ErkJggg==", "base64");
+    assert.equal((await send("PUT", bytes)).status, 204);
+    assert.equal((await send("GET", undefined, "student-b")).status, 204);
+    assert.deepEqual(Buffer.from(await (await send("GET")).arrayBuffer()), bytes);
+  }
+  assert.equal((await send("DELETE")).status, 204);
+  assert.equal((await send("GET")).status, 204);
+});

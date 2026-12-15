@@ -399,6 +399,33 @@ class MysqlStore {
       .sort((a, b) => a.distanceMeters - b.distanceMeters);
   }
 
+  avatarPath(ownerId) {
+    const key = Buffer.from(String(ownerId)).toString("hex");
+    return path.join(this.photoDirectory, "avatars", key + ".png");
+  }
+
+  async getAvatar(ownerId) {
+    try {
+      return await fs.readFile(this.avatarPath(ownerId));
+    } catch (error) {
+      if (error.code === "ENOENT") return null;
+      throw error;
+    }
+  }
+
+  async setAvatar(ownerId, bytes) {
+    const file = this.avatarPath(ownerId);
+    if (!bytes) return fs.rm(file, { force: true });
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    const temp = file + "." + randomUUID();
+    try {
+      await fs.writeFile(temp, bytes, { flag: "wx", mode: 0o600 });
+      await fs.rename(temp, file);
+    } finally {
+      await fs.rm(temp, { force: true });
+    }
+  }
+
   async createPhoto(ownerId, file) {
     const id = randomUUID();
     const extension = file.mimetype === "image/png" ? ".png" : ".jpg";

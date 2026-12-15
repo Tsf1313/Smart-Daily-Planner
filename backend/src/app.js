@@ -55,6 +55,31 @@ function createApp(options = {}) {
     response.json({ data: request.profile });
   });
 
+  const avatarRoute = "/api/v1/me/avatar";
+  app.get(avatarRoute, async (req, res) => {
+    const bytes = await store.getAvatar(req.profile.id);
+    res.set("Cache-Control", "private, no-store");
+    if (!bytes) return res.status(204).end();
+    res.set("X-Content-Type-Options", "nosniff").type("image/png").send(bytes);
+  });
+
+  app.put(avatarRoute, express.raw({ type: "image/png", limit: "1mb" }), async (req, res) => {
+    const bytes = req.body;
+    if (!Buffer.isBuffer(bytes) || bytes.length < 45 ||
+        bytes.subarray(0, 16).toString("hex") !== "89504e470d0a1a0a0000000d49484452" ||
+        bytes.readUInt32BE(16) !== 384 || bytes.readUInt32BE(20) !== 384 ||
+        bytes.subarray(-8).toString("hex") !== "49454e44ae426082") {
+      return errorResponse(res, 415, "INVALID_AVATAR", "Expected a 384 by 384 PNG.");
+    }
+    await store.setAvatar(req.profile.id, bytes);
+    res.status(204).end();
+  });
+
+  app.delete(avatarRoute, async (req, res) => {
+    await store.setAvatar(req.profile.id, null);
+    res.status(204).end();
+  });
+
   app.patch("/api/v1/me", async (request, response) => {
     const name = request.body.name;
     if (typeof name !== "string" || !name.trim() || name.trim().length > 100) {
