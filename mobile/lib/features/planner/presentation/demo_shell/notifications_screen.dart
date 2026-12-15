@@ -26,7 +26,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   List<_NotifItem> liveItems(LivePlanner planner) {
     final now = malaysiaNow();
-    final reminders = nextPerTask(planner.tasks, now);
+    final reminders = planner.notificationsEnabled
+        ? nextPerTask(planner.tasks, now)
+        : <Reminder>[];
     final withReminder = reminders.map((r) => r.task.id ?? r.task).toSet();
     final result = <_NotifItem>[];
     void add(

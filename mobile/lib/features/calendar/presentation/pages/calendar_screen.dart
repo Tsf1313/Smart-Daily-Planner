@@ -7,6 +7,34 @@ import '../../../planner/data/repositories/live_planner.dart';
 import '../../../planner/presentation/pages/add_task_screen.dart';
 import '../../../planner/presentation/pages/task_detail_screen.dart';
 
+int _start(Task t) =>
+    (t.startTime?.hour ?? 9) * 60 + (t.startTime?.minute ?? 0);
+int _end(Task t) => t.endTime == null
+    ? _start(t) + 60
+    : t.endTime!.hour * 60 + t.endTime!.minute;
+typedef RoutineGroup = ({int start, int end, List<Task> tasks});
+List<RoutineGroup> groupRoutines(Iterable<Task> routines) {
+  final sorted = routines.toList()
+    ..sort((a, b) => _start(a).compareTo(_start(b)));
+  final groups = <RoutineGroup>[];
+  for (final t in sorted) {
+    final start = _start(t);
+    final end = _end(t);
+    if (groups.isEmpty || start >= groups.last.end) {
+      groups.add((start: start, end: end, tasks: [t]));
+    } else {
+      final previous = groups.removeLast();
+      previous.tasks.add(t);
+      groups.add((
+        start: previous.start,
+        end: end > previous.end ? end : previous.end,
+        tasks: previous.tasks,
+      ));
+    }
+  }
+  return groups;
+}
+
 class CalendarScreen extends StatefulWidget {
   final TaskStore? store;
   const CalendarScreen({super.key, this.store});
@@ -354,7 +382,8 @@ class _CalendarScreenState extends State<CalendarScreen>
   Widget _buildDayView(List<Task> tasks) {
     final dayEntries = tasks.where((t) => t.occursOn(_selectedDate)).toList();
     final dayDeadlines = dayEntries.where((t) => t.isDeadline).toList();
-    final dayRoutines = dayEntries.where((t) => t.isRoutine).toList();
+    final dayRoutines = dayEntries.where((t) => t.isRoutine).toList()
+      ..sort((a, b) => _start(a).compareTo(_start(b)));
 
     return Column(
       children: [
@@ -481,9 +510,19 @@ class _CalendarScreenState extends State<CalendarScreen>
 
   Widget _buildWeekGridView(List<Task> tasks, bool mondayStart) {
     final startOfWeek = _startOfWeek(_selectedDate, mondayStart);
-    const int startHour = 7;
-    const int endHour = 21;
-    const int totalHours = endHour - startHour + 1;
+    var startHour = 7;
+    for (final task in tasks.where((t) => t.isRoutine)) {
+      final hour = task.startTime?.hour ?? 9;
+      if (hour < startHour &&
+          List.generate(
+            7,
+            (i) => startOfWeek.add(Duration(days: i)),
+          ).any(task.occursOn)) {
+        startHour = hour;
+      }
+    }
+    const int endHour = 23;
+    final int totalHours = endHour - startHour + 1;
     const double hourHeight = 62.0;
     const double gutterWidth = 48.0;
 
@@ -677,54 +716,36 @@ class _CalendarScreenState extends State<CalendarScreen>
                                     )
                                     .toList();
 
-                                return dayRoutines.map((task) {
-                                  final startH = task.startTime?.hour ?? 9;
-                                  final startM = task.startTime?.minute ?? 0;
-                                  final endH =
-                                      task.endTime?.hour ?? (startH + 1);
-                                  final endM = task.endTime?.minute ?? startM;
-
-                                  final clampedStart = startH.clamp(
-                                    startHour,
-                                    endHour,
+                                return groupRoutines(dayRoutines).map((group) {
+                                  final task = group.tasks.first;
+                                  final many = group.tasks.length > 1;
+                                  final accentColor = many
+                                      ? AppColors.primary
+                                      : _eventAccentColor(task);
+                                  final bgColor = many
+                                      ? AppColors.primaryLight
+                                      : _eventBgColor(task);
+                                  final isDone = group.tasks.every(
+                                    (t) => t.isCompletedOn(day),
                                   );
                                   final top =
-                                      (clampedStart - startHour) * hourHeight +
-                                      (startM / 60.0) * hourHeight +
-                                      2;
-                                  final durationHours =
-                                      ((endH * 60 + endM) -
-                                          (startH * 60 + startM)) /
-                                      60.0;
-                                  final blockHeight =
-                                      (durationHours.clamp(0.75, 6.0) *
-                                          hourHeight) -
-                                      4;
-
-                                  final accentColor = _eventAccentColor(task);
-                                  final bgColor = _eventBgColor(task);
-                                  final isDone = task.isCompletedOn(day);
-
+                                      (group.start / 60 - startHour) *
+                                      hourHeight;
+                                  final height =
+                                      (group.end - group.start) /
+                                      60 *
+                                      hourHeight;
                                   return Positioned(
-                                    left: dayIndex * colWidth + 2,
+                                    left: dayIndex * colWidth + 1,
                                     top: top,
-                                    width: colWidth - 4,
-                                    height: blockHeight,
+                                    width: colWidth - 2,
+                                    height: height,
                                     child: GestureDetector(
-                                      onTap: () => Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (_) => TaskDetailScreen(
-                                            store: widget.store,
-                                            task: task,
-                                            occurrenceDate: day,
-                                          ),
-                                        ),
-                                      ),
+                                      onTap: () => _openGroup(day, group.tasks),
                                       child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 4,
-                                          vertical: 6,
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: 2,
+                                          vertical: height < 26 ? 0 : 4,
                                         ),
                                         decoration: BoxDecoration(
                                           color: bgColor,
@@ -739,7 +760,11 @@ class _CalendarScreenState extends State<CalendarScreen>
                                           ),
                                         ),
                                         child: Text(
-                                          task.title,
+                                          many
+                                              ? '${group.tasks.length}×'
+                                              : isDone
+                                              ? '✓ ${task.title}'
+                                              : task.title,
                                           style: TextStyle(
                                             fontSize: 10,
                                             fontWeight: FontWeight.w700,
@@ -768,6 +793,46 @@ class _CalendarScreenState extends State<CalendarScreen>
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _openGroup(DateTime day, List<Task> tasks) async {
+    final task = tasks.length == 1
+        ? tasks.first
+        : await showModalBottomSheet<Task>(
+            context: context,
+            builder: (ctx) => SafeArea(
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  const ListTile(title: Text('Overlapping routines')),
+                  for (final t in tasks)
+                    ListTile(
+                      leading: Icon(
+                        t.isCompletedOn(day)
+                            ? Icons.check_circle
+                            : Icons.schedule,
+                      ),
+                      title: Text(t.title),
+                      subtitle: Text(
+                        '${t.startTime?.format()} – ${t.endTime?.format()}',
+                      ),
+                      onTap: () => Navigator.pop(ctx, t),
+                    ),
+                ],
+              ),
+            ),
+          );
+    if (!mounted || task == null) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => TaskDetailScreen(
+          store: widget.store,
+          task: task,
+          occurrenceDate: day,
+        ),
       ),
     );
   }
@@ -809,7 +874,7 @@ class _CalendarScreenState extends State<CalendarScreen>
               ),
             ),
             Text(
-              '$timeRange · ${task.category}',
+              "$timeRange · ${task.category}${isDone ? ' · Completed' : ''}",
               style: const TextStyle(
                 fontSize: 11,
                 color: AppColors.textSecondary,

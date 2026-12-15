@@ -1,3 +1,6 @@
+import '../../../planner/data/repositories/live_planner.dart';
+import '../../../planner/presentation/demo_shell/preferences_screen.dart';
+
 import 'dart:typed_data';
 
 import 'package:image_picker/image_picker.dart';
@@ -16,8 +19,10 @@ class ProfilePage extends StatefulWidget {
     required this.user,
     required this.photos,
     required this.offline,
+    this.planner,
     required this.retry,
   });
+  final LivePlanner? planner;
   final bool offline;
   final VoidCallback? retry;
   final ProfilePhoto photos;
@@ -200,6 +205,24 @@ class _ProfilePageState extends State<ProfilePage> {
                               }
                             },
                     ),
+                    if (widget.planner != null) ...[
+                      const Divider(height: 1, indent: 16, endIndent: 16),
+                      ListTile(
+                        leading: const Icon(Icons.tune, color: purple),
+                        title: Text('App Preferences', style: type(15)),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: widget.planner!.preferencesReady
+                            ? () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => PreferencesScreen(
+                                    planner: widget.planner,
+                                  ),
+                                ),
+                              )
+                            : null,
+                      ),
+                    ],
                     if (email.isNotEmpty &&
                         user.providerData.any(
                           (p) => p.providerId == 'password',

@@ -105,6 +105,7 @@ PlannerRow encodeTask(Task task) {
 
 class LivePlanner extends TaskStore {
   LivePlanner(this.api, this.cache, this.report) : super.empty() {
+    defaultReminderMinutes = null;
     offlineMode = true;
   }
   final PlannerClient api;
@@ -121,6 +122,82 @@ class LivePlanner extends TaskStore {
     closed = true;
     PlannerReminders.replace([]).catchError((Object _) {});
     super.dispose();
+  }
+
+  bool preferencesReady = false;
+  Future<void> preferencesSaved = Future.value();
+  Future<File> _settings() async {
+    final root = await cache.directory();
+    return File(
+      '${root.path}/preferences-${base64Url.encode(utf8.encode(cache.uid))}.json',
+    );
+  }
+
+  Future<void> _loadPreferences() async {
+    if (preferencesReady) return;
+    try {
+      final file = await _settings();
+      if (await file.exists()) {
+        final data = jsonDecode(await file.readAsString());
+        if (data is Map) {
+          notificationsEnabled = data['enabled'] != false;
+          weekStartsMonday = data['monday'] != false;
+          defaultReminderMinutes = const [15, 30].contains(data['minutes'])
+              ? data['minutes'] as int
+              : null;
+        }
+      }
+    } on Exception {
+      if (!closed) report('Could not load preferences. Using defaults.');
+    }
+    preferencesReady = true;
+  }
+
+  @override
+  void updatePreferences({
+    bool? notificationsEnabled,
+    int? defaultReminderMinutes,
+    bool clearDefaultReminder = false,
+    bool? weekStartsMonday,
+    bool? offlineMode,
+  }) {
+    super.updatePreferences(
+      notificationsEnabled: notificationsEnabled,
+      defaultReminderMinutes: defaultReminderMinutes,
+      clearDefaultReminder: clearDefaultReminder,
+      weekStartsMonday: weekStartsMonday,
+      offlineMode: offlineMode,
+    );
+    if (notificationsEnabled == null &&
+        defaultReminderMinutes == null &&
+        !clearDefaultReminder &&
+        weekStartsMonday == null) {
+      return;
+    }
+    preferencesReady = true;
+    final data = jsonEncode({
+      'enabled': this.notificationsEnabled,
+      'minutes': this.defaultReminderMinutes,
+      'monday': this.weekStartsMonday,
+    });
+    preferencesSaved = preferencesSaved
+        .then((_) async {
+          final file = await _settings();
+          final tmp = File('${file.path}.tmp');
+          await tmp.writeAsString(data, flush: true);
+          await tmp.rename(file.path);
+        })
+        .catchError((Object e) {
+          if (!closed) report('Could not save preferences on this device.');
+        });
+    if (notificationsEnabled != null) {
+      PlannerReminders.replace(
+        notificationsEnabled ? items : [],
+        ask: notificationsEnabled,
+      ).catchError((Object e) {
+        if (!closed) report('Check Android notification permissions.');
+      });
+    }
   }
 
   Future<Directory> folder() async {
@@ -180,6 +257,8 @@ class LivePlanner extends TaskStore {
     notifyListeners();
     bool saved = false;
     try {
+      await _loadPreferences();
+      if (closed) return;
       if (change != null) {
         await change();
         saved = true;
@@ -203,7 +282,10 @@ class LivePlanner extends TaskStore {
 
       if (!closed) {
         try {
-          await PlannerReminders.replace(items, ask: change != null);
+          await PlannerReminders.replace(
+            notificationsEnabled ? items : [],
+            ask: change != null,
+          );
         } catch (e) {
           report(
             e is StateError && e.message == 'Notifications disabled'

@@ -4,11 +4,12 @@ import '../../../../app/app_theme.dart';
 import '../../data/repositories/task_store.dart';
 
 class PreferencesScreen extends StatelessWidget {
-  const PreferencesScreen({super.key});
+  final TaskStore? planner;
+  const PreferencesScreen({super.key, this.planner});
 
   @override
   Widget build(BuildContext context) {
-    final store = TaskStore.instance;
+    final store = planner ?? TaskStore.instance;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -123,57 +124,63 @@ class PreferencesScreen extends StatelessWidget {
               ),
               const SizedBox(height: 20),
 
-              _sectionHeader('OFFLINE & STORAGE'),
-              _card(
-                children: [
-                  SwitchListTile.adaptive(
-                    value: store.offlineMode,
-                    activeThumbColor: AppColors.warning,
-                    title: const Text(
-                      'Simulate Offline Read-Only Mode',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 15,
+              if (planner != null)
+                const Text(
+                  'Saved for this account on this device. Default reminders apply to new tasks. The week setting applies to Daily and Weekly views.',
+                )
+              else ...[
+                _sectionHeader('OFFLINE & STORAGE'),
+                _card(
+                  children: [
+                    SwitchListTile.adaptive(
+                      value: store.offlineMode,
+                      activeThumbColor: AppColors.warning,
+                      title: const Text(
+                        'Simulate Offline Read-Only Mode',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 15,
+                        ),
                       ),
-                    ),
-                    subtitle: const Text(
-                      'Preview how cached tasks appear when internet is unavailable',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textSecondary,
+                      subtitle: const Text(
+                        'Preview how cached tasks appear when internet is unavailable',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textSecondary,
+                        ),
                       ),
+                      onChanged: (val) =>
+                          store.updatePreferences(offlineMode: val),
                     ),
-                    onChanged: (val) =>
-                        store.updatePreferences(offlineMode: val),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(
-                      Icons.cleaning_services_outlined,
-                      color: AppColors.primary,
-                    ),
-                    title: const Text(
-                      'Clear Cached Data',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 15,
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(
+                        Icons.cleaning_services_outlined,
+                        color: AppColors.primary,
                       ),
-                    ),
-                    subtitle: const Text(
-                      'Refresh local SQLite cache from server',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textSecondary,
+                      title: const Text(
+                        'Clear Cached Data',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 15,
+                        ),
                       ),
+                      subtitle: const Text(
+                        'Refresh local SQLite cache from server',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      onTap: () {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Local cache cleared.')),
+                        );
+                      },
                     ),
-                    onTap: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Local cache cleared.')),
-                      );
-                    },
-                  ),
-                ],
-              ),
+                  ],
+                ),
+              ],
             ],
           );
         },
@@ -197,18 +204,10 @@ class PreferencesScreen extends StatelessWidget {
   }
 
   Widget _card({required List<Widget> children}) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
       child: Column(children: children),
     );
   }

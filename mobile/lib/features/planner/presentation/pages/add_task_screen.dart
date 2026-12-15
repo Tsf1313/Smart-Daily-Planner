@@ -65,6 +65,10 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
     );
 
     final existing = widget.task;
+    final store = widget.store;
+    if (existing?.id == null && store != null && store.notificationsEnabled) {
+      _reminderMinutes = store.defaultReminderMinutes;
+    }
     if (existing != null) {
       _entryType = existing.type;
       _selectedCategory = _categories.contains(existing.category)
@@ -98,8 +102,10 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
         _selectedWeekdays = {_selectedDate.weekday};
       }
 
-      _reminderMinutes =
-          existing.reminderMinutes ?? (existing.reminderEnabled ? 15 : null);
+      if (existing.id != null) {
+        _reminderMinutes =
+            existing.reminderMinutes ?? (existing.reminderEnabled ? 15 : null);
+      }
       _facilityId = existing.facilityId;
       _locationName = existing.locationName;
       _latitude = existing.latitude;

@@ -134,6 +134,7 @@ class _StudentHomeState extends State<StudentHome> {
     profile: ListenableBuilder(
       listenable: planner,
       builder: (_, _) => ProfilePage(
+        planner: planner,
         user: widget.user,
         photos: ProfilePhoto(api),
         offline: planner.offlineMode,

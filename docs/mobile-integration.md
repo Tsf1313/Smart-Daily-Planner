@@ -19,6 +19,10 @@ For Android use flutter run -t lib/main.dart --dart-define-from-file=config/andr
 5. Grant Android notification permission. Test a routine starting in 17 minutes with a 15-minute alert. The schedule uses Malaysia time. Date-only deadlines use 23:59. The next 60 reminders within 30 days are scheduled on sync. Android can delay inexact alarms. Refresh after reboot. Test completion, deletion and logout cancellation.
 6. After a successful refresh, stop the backend and refresh. Check read-only per-account cached entries and restore connectivity. The cache uses files, not SQLite.
 
+7. In Profile, save a picture and reopen the app. Change or remove it, then check another account. The backend stores pictures in the avatars folder under PHOTO_STORAGE_DIR.
+8. In Profile → App Preferences, choose a default reminder and change the first weekday. Reopen the app and verify that only this account on this device retains those choices. New tasks use the default. Existing reminders retain their individual settings. Turning off Task Reminders cancels scheduled local alerts. Deadline and overdue cards remain visible.
+9. Add two routines at the same time. In Weekly, tap the count to select either routine. Complete one occurrence and check that the next occurrence remains pending. Daily and Weekly respect the week-start setting. The monthly picker follows the device locale.
+
 ## Scope
 
-GET /api/v1/planner?page=1&pageSize=100 provides user-scoped entries with completion dates. Existing dashboard endpoints remain available. Task changes require online access. Device-level checks and real MySQL persistence still need validation. Live Google Maps, cloud push notifications and profile photo/preferences are outside this build.
+GET /api/v1/planner?page=1&pageSize=100 provides user-scoped entries with completion dates. Existing dashboard endpoints remain available. Task changes require online access. Device-level checks and real MySQL persistence still need validation. This build uses OpenStreetMap and local Android notifications. Google Maps and cloud push notifications are outside this build.
