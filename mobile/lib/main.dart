@@ -8,7 +8,7 @@ import 'core/network/planner_client.dart';
 import 'features/profile/presentation/pages/profile_page.dart';
 import 'core/storage/deadline_cache.dart';
 import 'features/auth/presentation/pages/sign_in_page.dart';
-import 'features/dashboard/presentation/pages/dashboard_page.dart';
+import 'app/student_shell.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -54,7 +54,7 @@ class PlannerApp extends StatelessWidget {
             ),
           )
         : StreamBuilder<User?>(
-            stream: FirebaseAuth.instance.authStateChanges(),
+            stream: FirebaseAuth.instance.userChanges(),
             builder: (context, snapshot) {
               if (snapshot.hasError) {
                 return const Scaffold(
@@ -99,7 +99,6 @@ class _StudentHomeState extends State<StudentHome> {
     transport,
     () => widget.user.getIdToken(),
   );
-  int page = 0;
 
   @override
   void dispose() {
@@ -108,28 +107,10 @@ class _StudentHomeState extends State<StudentHome> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(page == 0 ? 'Dashboard' : 'Profile')),
-    body: IndexedStack(
-      index: page,
-      children: [
-        DashboardPage(api: api, cache: cache),
-        ProfilePage(user: widget.user),
-      ],
-    ),
-    bottomNavigationBar: NavigationBar(
-      selectedIndex: page,
-      onDestinationSelected: (value) => setState(() => page = value),
-      destinations: const [
-        NavigationDestination(
-          icon: Icon(Icons.dashboard_outlined),
-          label: 'Dashboard',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.person_outline),
-          label: 'Profile',
-        ),
-      ],
-    ),
+  Widget build(BuildContext context) => StudentShell(
+    api: api,
+    cache: cache,
+    displayName: widget.user.displayName,
+    profile: ProfilePage(user: widget.user),
   );
 }

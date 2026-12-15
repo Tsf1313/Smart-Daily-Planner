@@ -1,5 +1,6 @@
 {
   "FIREBASE_PROJECT_ID": "your-project-id",
+  "GOOGLE_WEB_CLIENT_ID": "",
   "FIREBASE_APP_ID": "your-android-app-id",
   "FIREBASE_API_KEY": "your-android-client-api-key",
   "FIREBASE_SENDER_ID": "your-project-number",
