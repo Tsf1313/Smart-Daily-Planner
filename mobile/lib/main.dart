@@ -1,3 +1,5 @@
+import 'app/app_theme.dart';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:path_provider/path_provider.dart';
@@ -46,6 +48,8 @@ class PlannerApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Smart Daily Planner',
+    theme: AppTheme.lightTheme,
+    debugShowCheckedModeBanner: false,
     home: setupMessage != null
         ? Scaffold(
             appBar: AppBar(title: const Text('Smart Daily Planner')),

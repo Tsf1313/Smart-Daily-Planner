@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:smart_daily_planner/features/auth/presentation/pages/sign_in_page.dart';
@@ -11,6 +12,35 @@ Future<void> tapLabel(WidgetTester tester, String text) async {
 }
 
 void main() {
+  for (final code in ['internal-error', 'invalid-credential']) {
+    test('limits attempts for $code', () async {
+      int count = 0;
+      final failure = FirebaseAuthException(
+        code: code,
+        message: 'An internal error has occurred. [ Connection reset ]',
+      );
+      await expectLater(
+        signInWithResetRetry(() async {
+          count++;
+          throw failure;
+        }, active: () => true),
+        throwsA(same(failure)),
+      );
+      expect(count, code == 'internal-error' ? 2 : 1);
+    });
+  }
+  test('recovers from a single reset', () async {
+    int count = 0;
+    await signInWithResetRetry(() async {
+      if (++count == 1) {
+        throw FirebaseAuthException(
+          code: 'internal-error',
+          message: 'Connection reset',
+        );
+      }
+    }, active: () => true);
+    expect(count, 2);
+  });
   testWidgets('login validates email before calling Firebase', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: SignInPage()));
     await tapLabel(tester, 'Login');

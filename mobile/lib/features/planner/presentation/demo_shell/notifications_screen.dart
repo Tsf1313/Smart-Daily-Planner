@@ -1,16 +1,107 @@
+import '../../data/repositories/live_planner.dart';
+import '../../data/models/task_model.dart';
+import '../../../alerts/planner_reminders.dart';
+import '../pages/task_detail_screen.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/app_theme.dart';
 
 class NotificationsScreen extends StatefulWidget {
-  const NotificationsScreen({super.key});
+  final LivePlanner? planner;
+  const NotificationsScreen({super.key, this.planner});
 
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
 }
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
-  final List<_NotifItem> _notifications = [
+  final read = <String>{}, hidden = <String>{};
+  void mark(_NotifItem n) {
+    n.isRead = true;
+    if (n.id != null) {
+      read.add(n.id!);
+    }
+  }
+
+  List<_NotifItem> liveItems(LivePlanner planner) {
+    final now = DateTime.now();
+    final result = <_NotifItem>[];
+    void add(
+      Task task,
+      DateTime day,
+      String tag,
+      String title,
+      String time,
+      IconData icon,
+      Color color,
+    ) {
+      final id = '$tag:${task.id}:$day:$time';
+      if (hidden.contains(id)) return;
+      result.add(
+        _NotifItem(
+          id: id,
+          isRead: read.contains(id),
+          title: title,
+          body: task.title,
+          time: time,
+          tag: tag,
+          icon: icon,
+          color: color,
+          open: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => TaskDetailScreen(
+                store: planner,
+                task: task,
+                occurrenceDate: day,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    for (final t in planner.tasks) {
+      if (!t.isDeadline || t.isCompleted) continue;
+      if (t.overdueAt(now)) {
+        add(
+          t,
+          t.dueDate,
+          'Overdue',
+          'Overdue Task',
+          t.dueDate.toString().substring(0, 10),
+          Icons.error_outline,
+          AppColors.error,
+        );
+      } else if (t.occursOn(now) ||
+          t.occursOn(DateTime(now.year, now.month, now.day + 1))) {
+        add(
+          t,
+          t.dueDate,
+          'Deadline',
+          'Upcoming Deadline',
+          t.occursOn(now) ? 'Today' : 'Tomorrow',
+          Icons.event_outlined,
+          AppColors.secondary,
+        );
+      }
+    }
+    for (final r in upcomingReminders(planner.tasks, now)) {
+      add(
+        r.task,
+        r.at.add(Duration(minutes: r.task.reminderMinutes!)),
+        'Reminder',
+        'Task Reminder',
+        '${r.at.toString().substring(0, 16)} MYT',
+        Icons.alarm,
+        AppColors.primary,
+      );
+    }
+    return result;
+  }
+
+  late final List<_NotifItem> samples = [
     _NotifItem(
       icon: Icons.alarm,
       color: AppColors.primary,
@@ -69,7 +160,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final unread = _notifications.where((n) => !n.isRead).length;
+    final planner = widget.planner;
+    final items = planner == null ? samples : liveItems(planner);
+    final unread = items.where((n) => !n.isRead).length;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -77,11 +170,17 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         title: const Text('Notifications'),
         backgroundColor: AppColors.surface,
         actions: [
+          if (planner != null)
+            IconButton(
+              tooltip: 'Refresh',
+              onPressed: planner.refresh,
+              icon: const Icon(Icons.refresh),
+            ),
           if (unread > 0)
             TextButton(
               onPressed: () => setState(() {
-                for (var n in _notifications) {
-                  n.isRead = true;
+                for (var n in items) {
+                  mark(n);
                 }
               }),
               child: const Text(
@@ -91,7 +190,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             ),
         ],
       ),
-      body: _notifications.isEmpty
+      body: items.isEmpty
           ? _buildEmpty()
           : Column(
               children: [
@@ -119,13 +218,22 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 Expanded(
                   child: ListView.builder(
                     padding: const EdgeInsets.all(16),
-                    itemCount: _notifications.length,
+                    itemCount: items.length,
                     itemBuilder: (context, i) => _NotificationCard(
-                      item: _notifications[i],
-                      onTap: () =>
-                          setState(() => _notifications[i].isRead = true),
-                      onDismiss: () =>
-                          setState(() => _notifications.removeAt(i)),
+                      item: items[i],
+                      onTap: () {
+                        final n = items[i];
+                        setState(() => mark(n));
+                        n.open?.call();
+                      },
+                      onDismiss: () => setState(() {
+                        final id = items[i].id;
+                        if (id == null) {
+                          samples.removeAt(i);
+                        } else {
+                          hidden.add(id);
+                        }
+                      }),
                     ),
                   ),
                 ),
@@ -161,6 +269,8 @@ class _NotifItem {
   final String body;
   final String time;
   final String tag;
+  final String? id;
+  final VoidCallback? open;
   bool isRead;
 
   _NotifItem({
@@ -170,6 +280,8 @@ class _NotifItem {
     required this.body,
     required this.time,
     required this.tag,
+    this.id,
+    this.open,
     this.isRead = false,
   });
 }
@@ -188,7 +300,7 @@ class _NotificationCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Dismissible(
-      key: UniqueKey(),
+      key: ValueKey(item.id ?? item),
       direction: DismissDirection.endToStart,
       onDismissed: (_) => onDismiss(),
       background: Container(

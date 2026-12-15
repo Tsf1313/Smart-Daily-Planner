@@ -8,19 +8,34 @@ import '../pages/task_detail_screen.dart';
 
 class DashboardScreen extends StatelessWidget {
   final VoidCallback? onSeeAllTasks;
-  const DashboardScreen({super.key, this.onSeeAllTasks});
+  final TaskStore? store;
+  final String? displayName;
+  const DashboardScreen({
+    super.key,
+    this.store,
+    this.displayName,
+    this.onSeeAllTasks,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final store = TaskStore.instance;
+    final store = this.store ?? TaskStore.instance;
+    final name = displayName?.trim() ?? '';
+    final greetingName = this.store == null
+        ? store.userName
+        : name.isEmpty
+        ? 'Student'
+        : name;
 
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) {
         final tasks = store.tasks;
         final now = DateTime.now();
-        final scheduled = tasks.where((t) => t.occursOn(now)).toList();
-        final total = scheduled.where((t) => !t.overdueAt(now)).length;
+        final scheduled = tasks
+            .where((t) => t.occursOn(now) && !t.overdueAt(now))
+            .toList();
+        final total = scheduled.length;
         final done = scheduled.where((t) => t.isCompletedOn(now)).length;
         final pending = total - done;
         final overdue = store.overdueCount;
@@ -29,10 +44,12 @@ class DashboardScreen extends StatelessWidget {
           backgroundColor: AppColors.background,
           body: SafeArea(
             child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.only(bottom: 72),
               child: Column(
                 children: [
-                  _buildHeader(context, store.userName, total, done),
-                  if (store.offlineMode)
+                  _buildHeader(context, greetingName, total, done),
+                  if (this.store == null && store.offlineMode)
                     Container(
                       width: double.infinity,
                       margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
@@ -112,7 +129,10 @@ class DashboardScreen extends StatelessWidget {
                               onTap: () => Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (_) => TaskDetailScreen(task: task),
+                                  builder: (_) => TaskDetailScreen(
+                                    store: this.store,
+                                    task: task,
+                                  ),
                                 ),
                               ),
                               onToggle: () {
@@ -208,7 +228,9 @@ class DashboardScreen extends StatelessWidget {
               }
               final newTask = await Navigator.push<Task>(
                 context,
-                MaterialPageRoute(builder: (_) => const AddTaskScreen()),
+                MaterialPageRoute(
+                  builder: (_) => AddTaskScreen(store: this.store),
+                ),
               );
               if (newTask != null) {
                 store.addTask(newTask);
@@ -356,7 +378,10 @@ class DashboardScreen extends StatelessWidget {
             (task) => GestureDetector(
               onTap: () => Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => TaskDetailScreen(task: task)),
+                MaterialPageRoute(
+                  builder: (_) =>
+                      TaskDetailScreen(store: this.store, task: task),
+                ),
               ),
               child: Container(
                 margin: const EdgeInsets.only(bottom: 8),
@@ -440,15 +465,16 @@ class DashboardScreen extends StatelessWidget {
   }
 
   Widget _buildUpcomingDeadlines(BuildContext context, List<Task> tasks) {
-    final upcoming = tasks
-        .where(
-          (t) =>
-              t.isDeadline &&
-              !t.isCompleted &&
-              t.dueDate.isAfter(DateTime.now()),
-        )
-        .take(3)
-        .toList();
+    final upcoming =
+        tasks
+            .where(
+              (t) =>
+                  t.isDeadline &&
+                  !t.isCompleted &&
+                  t.dueDate.isAfter(DateTime.now()),
+            )
+            .toList()
+          ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
 
     if (upcoming.isEmpty) {
       return const Text(
@@ -459,11 +485,15 @@ class DashboardScreen extends StatelessWidget {
 
     return Column(
       children: upcoming
+          .take(3)
           .map(
             (task) => GestureDetector(
               onTap: () => Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => TaskDetailScreen(task: task)),
+                MaterialPageRoute(
+                  builder: (_) =>
+                      TaskDetailScreen(store: store, task: task),
+                ),
               ),
               child: Container(
                 margin: const EdgeInsets.only(bottom: 8),

@@ -7,6 +7,29 @@ import 'package:material_ui/material_ui.dart';
 
 import 'auth_style.dart';
 
+bool _resetConnection(FirebaseAuthException e) =>
+    const {
+      'internal-error',
+      'network-request-failed',
+      'unknown',
+    }.contains(e.code) &&
+    (e.message ?? '').toLowerCase().contains('connection reset');
+
+Future<void> signInWithResetRetry(
+  Future<void> Function() attempt, {
+  required bool Function() active,
+}) async {
+  try {
+    await attempt();
+  } on FirebaseAuthException catch (e) {
+    if (!_resetConnection(e)) rethrow;
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    if (active()) {
+      await attempt();
+    }
+  }
+}
+
 enum _Page { login, register, reset }
 
 class SignInPage extends StatefulWidget {
@@ -131,13 +154,18 @@ class _SignInPageState extends State<SignInPage> {
           }
         }
       } else {
-        await FirebaseAuth.instance.signInWithEmailAndPassword(
-          email: address,
-          password: password.text,
-        );
+        final secret = password.text;
+        await signInWithResetRetry(() async {
+          await FirebaseAuth.instance.signInWithEmailAndPassword(
+            email: address,
+            password: secret,
+          );
+        }, active: () => mounted);
       }
     } on FirebaseAuthException catch (e) {
-      error = e.message ?? 'Please check your details and try again.';
+      error = _resetConnection(e) || e.code == 'network-request-failed'
+          ? 'Connection interrupted. Check your internet and try again.'
+          : e.message ?? 'Please check your details and try again.';
     } on GoogleSignInException catch (e) {
       if (e.code != GoogleSignInExceptionCode.canceled) {
         error = 'Google sign-in failed. Try again or use email.';
@@ -189,15 +217,43 @@ class _SignInPageState extends State<SignInPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (login) const LoginHeader(),
-                Container(
-                  decoration: login
-                      ? const BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.vertical(
-                            top: Radius.circular(28),
+                if (register)
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                    decoration: const BoxDecoration(
+                      gradient: gradient,
+                      borderRadius: BorderRadius.vertical(
+                        bottom: Radius.circular(36),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        IconButton(
+                          tooltip: 'Back',
+                          onPressed: () => show(_Page.login),
+                          icon: const Icon(
+                            Icons.arrow_back_ios_new,
+                            color: Colors.white,
+                            size: 20,
                           ),
-                        )
-                      : null,
+                        ),
+                        Text(
+                          'Create Account ✨',
+                          style: type(
+                            24,
+                            color: Colors.white,
+                            weight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(
+                          'Join SmartPlan and start planning smarter',
+                          style: type(13, color: Colors.white70),
+                        ),
+                      ],
+                    ),
+                  ),
+                Padding(
                   padding: EdgeInsets.fromLTRB(
                     reset ? 20 : 24,
                     login ? 24 : 12,
@@ -207,7 +263,7 @@ class _SignInPageState extends State<SignInPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (!login)
+                      if (reset)
                         Align(
                           alignment: Alignment.centerLeft,
                           child: IconButton(
@@ -224,16 +280,7 @@ class _SignInPageState extends State<SignInPage> {
                           ),
                         ),
                       if (register) ...[
-                        const SizedBox(height: 16),
-                        Text(
-                          'Create Account ✨',
-                          style: type(24, weight: FontWeight.bold),
-                        ),
-                        Text(
-                          'Join SmartPlan and start planning smarter',
-                          style: type(13, color: muted),
-                        ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 12),
                         AuthField(
                           'FULL NAME',
                           'Enter your full name',
@@ -288,7 +335,11 @@ class _SignInPageState extends State<SignInPage> {
                           secret: true,
                           onSubmit: login ? () => submit() : null,
                         ),
-                      if (login) link('Forgot Password?', _Page.reset),
+                      if (login)
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: link('Forgot Password?', _Page.reset),
+                        ),
                       if (register) ...[
                         AuthField(
                           'CONFIRM PASSWORD',

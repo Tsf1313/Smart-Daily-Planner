@@ -1,3 +1,5 @@
+import 'package:smart_daily_planner/app/app_theme.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -117,6 +119,7 @@ void main() {
       ..items = [decodeTask(deadline, null)];
     await tester.pumpWidget(
       MaterialApp(
+        theme: AppTheme.lightTheme,
         home: StudentShell(
           planner: planner,
           api: api,
@@ -132,6 +135,8 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    expect(find.text('Real report'), findsOneWidget);
+    expect(find.textContaining('TSF'), findsOneWidget);
     await tap('Tasks');
     expect(find.text('Real report'), findsOneWidget);
     expect(find.text('Library Book Return'), findsNothing);
@@ -143,6 +148,9 @@ void main() {
     await tap('Monthly');
     expect(find.text('Real report'), findsOneWidget);
     await tap('Alerts');
+    await tap('Mark all read');
+    expect(find.text('Mark all read'), findsNothing);
+    expect(find.text('Weekly Summary'), findsNothing);
     expect(find.text('Real report'), findsOneWidget);
   });
 }

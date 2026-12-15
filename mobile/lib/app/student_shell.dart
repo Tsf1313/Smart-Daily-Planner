@@ -1,10 +1,12 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../features/planner/data/repositories/live_planner.dart';
 import '../features/planner/presentation/pages/task_list_screen.dart';
 import '../features/calendar/presentation/pages/calendar_screen.dart';
-import '../features/alerts/planner_reminders.dart';
-import '../features/planner/presentation/pages/task_detail_screen.dart';
+import '../features/planner/presentation/demo_shell/notifications_screen.dart';
+import '../features/planner/presentation/demo_shell/dashboard_screen.dart';
 import '../core/network/planner_client.dart';
 import '../core/storage/deadline_cache.dart';
 import '../features/auth/presentation/pages/auth_style.dart'
@@ -30,6 +32,24 @@ class StudentShell extends StatefulWidget {
 }
 
 class _StudentShellState extends State<StudentShell> {
+  Timer? clock;
+  @override
+  void initState() {
+    super.initState();
+    if (widget.planner != null) {
+      clock = Timer.periodic(
+        const Duration(minutes: 1),
+        (_) => setState(() {}),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    clock?.cancel();
+    super.dispose();
+  }
+
   PlannerTab active = PlannerTab.home;
   static const destinations = [
     ('Home', Icons.home_rounded),
@@ -78,21 +98,31 @@ class _StudentShellState extends State<StudentShell> {
                   _ => 0,
                 },
           children: [
-            DashboardPage(
-              planner: planner,
-              api: widget.api,
-              cache: widget.cache,
-              displayName: widget.displayName,
-              tab: active == PlannerTab.profile || (planner != null)
-                  ? PlannerTab.home
-                  : active,
-              navigate: select,
-            ),
+            if (planner == null)
+              DashboardPage(
+                api: widget.api,
+                cache: widget.cache,
+                displayName: widget.displayName,
+                tab: active == PlannerTab.profile ? PlannerTab.home : active,
+                navigate: select,
+              )
+            else
+              plannerTab(
+                planner,
+                RefreshIndicator(
+                  onRefresh: planner.refresh,
+                  child: DashboardScreen(
+                    store: planner,
+                    displayName: widget.displayName,
+                    onSeeAllTasks: () => select(PlannerTab.tasks),
+                  ),
+                ),
+              ),
             widget.profile,
             if (planner != null) ...[
               plannerTab(planner, TaskListScreen(store: planner)),
               plannerTab(planner, CalendarScreen(store: planner)),
-              plannerTab(planner, alerts(planner)),
+              plannerTab(planner, NotificationsScreen(planner: planner)),
             ],
           ],
         ),
@@ -111,7 +141,21 @@ class _StudentShellState extends State<StudentShell> {
         onTap: (index) => select(PlannerTab.values[index]),
         items: [
           for (final item in destinations)
-            BottomNavigationBarItem(icon: Icon(item.$2), label: item.$1),
+            BottomNavigationBarItem(
+              activeIcon: Icon(item.$2),
+              icon: Icon(
+                planner == null
+                    ? item.$2
+                    : const [
+                        Icons.home_outlined,
+                        Icons.check_box_outlined,
+                        Icons.calendar_month_outlined,
+                        Icons.notifications_outlined,
+                        Icons.person_outline,
+                      ][destinations.indexOf(item)],
+              ),
+              label: item.$1,
+            ),
         ],
       ),
     ),
@@ -134,65 +178,4 @@ class _StudentShellState extends State<StudentShell> {
       ),
     ],
   );
-
-  Widget alerts(LivePlanner planner) {
-    final now = DateTime.now();
-    final reminders = upcomingReminders(planner.tasks, now);
-    final due = planner.tasks.where(
-      (t) =>
-          t.isDeadline &&
-          !t.isCompleted &&
-          (t.occursOn(now) || t.occursOn(now.add(const Duration(days: 1)))),
-    );
-    return RefreshIndicator(
-      onRefresh: planner.refresh,
-      child: ListView(
-        padding: const EdgeInsets.all(18),
-        physics: const AlwaysScrollableScrollPhysics(),
-        children: [
-          Text('Alerts', style: type(22, weight: FontWeight.bold)),
-          const SizedBox(height: 12),
-          Text('Deadlines today and tomorrow', style: type(15)),
-          if (due.isEmpty) const ListTile(title: Text('No deadlines due.')),
-          for (final t in due)
-            ListTile(
-              leading: const Icon(Icons.event),
-              title: Text(t.title),
-              subtitle: Text(t.occursOn(now) ? 'Today' : 'Tomorrow'),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => TaskDetailScreen(store: planner, task: t),
-                ),
-              ),
-            ),
-          Text('Upcoming reminders', style: type(15)),
-          Text(
-            'Next 30 days · Malaysia time. Date-only deadlines use 11:59 PM.',
-            style: type(12, color: muted),
-          ),
-          if (reminders.isEmpty)
-            const ListTile(title: Text('No upcoming reminders.')),
-          for (final r in reminders)
-            ListTile(
-              leading: const Icon(Icons.notifications_outlined),
-              title: Text(r.task.title),
-              subtitle: Text(r.at.toString().substring(0, 16)),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => TaskDetailScreen(
-                    store: planner,
-                    task: r.task,
-                    occurrenceDate: r.at.add(
-                      Duration(minutes: r.task.reminderMinutes!),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
 }

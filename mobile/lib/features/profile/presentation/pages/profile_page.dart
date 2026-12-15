@@ -137,6 +137,10 @@ class _ProfilePageState extends State<ProfilePage> {
               const SizedBox(height: 24),
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
+                  backgroundColor: const Color(0x0ff43f5e),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                   foregroundColor: Colors.red,
                   side: const BorderSide(color: Colors.redAccent),
                   minimumSize: const Size(0, 50),
