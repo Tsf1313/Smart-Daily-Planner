@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/network/planner_client.dart';
 import '../../data/nearby.dart';
+import '../../data/place_name.dart';
 export '../../data/nearby.dart' show MapPin;
 
 class MapPinPage extends StatefulWidget {
@@ -30,7 +31,7 @@ class MapPinPage extends StatefulWidget {
 
 class _MapPinPageState extends State<MapPinPage> {
   final map = MapController();
-  final name = TextEditingController();
+  final name = PlaceNameController();
   final client = http.Client();
   MapPin? selected;
   LatLng? gps;
@@ -43,6 +44,9 @@ class _MapPinPageState extends State<MapPinPage> {
     super.initState();
     if (widget.latitude != null && widget.longitude != null) {
       name.text = widget.initialName ?? '';
+      if (name.text == 'Current location') {
+        name.suggest(LatLng(widget.latitude!, widget.longitude!));
+      }
       selected = (
         id: widget.initialId,
         name: name.text,
@@ -71,7 +75,7 @@ class _MapPinPageState extends State<MapPinPage> {
     setState(() {
       busy = false;
       selected = pin;
-      name.text = pin.name;
+      name.usePin(pin.point, pin.name);
       message =
           'Pin at ${pin.point.latitude.toStringAsFixed(5)}, ${pin.point.longitude.toStringAsFixed(5)}';
     });
@@ -122,7 +126,7 @@ class _MapPinPageState extends State<MapPinPage> {
       }
       gps = LatLng(pos.latitude, pos.longitude);
       accuracy = pos.accuracy;
-      select((id: null, name: 'Current location', point: gps!));
+      select((id: null, name: '', point: gps!));
       await search(gps!, false);
     } on TimeoutException {
       if (mounted && key == generation) {
@@ -329,20 +333,24 @@ class _MapPinPageState extends State<MapPinPage> {
                     maxLength: 150,
                     decoration: const InputDecoration(
                       labelText: 'Location name',
+                      hintText: 'Enter a place or address',
                       counterText: '',
                     ),
-                    onChanged: (_) => setState(() {}),
+                    onChanged: (_) => name.manualEdit(),
                   ),
                   const SizedBox(height: 8),
-                  ElevatedButton(
-                    onPressed: pin == null || name.text.trim().isEmpty
-                        ? null
-                        : () => Navigator.pop<MapPin>(context, (
-                            name: name.text.trim(),
-                            point: pin.point,
-                            id: pin.name == name.text.trim() ? pin.id : null,
-                          )),
-                    child: const Text('Confirm location'),
+                  ListenableBuilder(
+                    listenable: name,
+                    builder: (_, _) => ElevatedButton(
+                      onPressed: pin == null || name.text.trim().isEmpty
+                          ? null
+                          : () => Navigator.pop<MapPin>(context, (
+                              name: name.text.trim(),
+                              point: pin.point,
+                              id: pin.name == name.text.trim() ? pin.id : null,
+                            )),
+                      child: const Text('Confirm location'),
+                    ),
                   ),
                 ],
               ),
