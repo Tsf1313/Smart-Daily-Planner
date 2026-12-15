@@ -116,43 +116,41 @@ class DashboardScreen extends StatelessWidget {
                       ),
                     )
                   else
-                    ...scheduled
-                        .take(4)
-                        .map(
-                          (task) => Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 4,
-                            ),
-                            child: _DashboardTaskTile(
-                              task: task,
-                              onTap: () => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => TaskDetailScreen(
-                                    store: this.store,
-                                    task: task,
-                                  ),
-                                ),
+                    ...scheduled.map(
+                      (task) => Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 4,
+                        ),
+                        child: _DashboardTaskTile(
+                          task: task,
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => TaskDetailScreen(
+                                store: this.store,
+                                task: task,
                               ),
-                              onToggle: () {
-                                if (store.offlineMode) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                        'Offline mode: connect to internet to edit.',
-                                      ),
-                                    ),
-                                  );
-                                  return;
-                                }
-                                if (task.id != null) {
-                                  store.toggleComplete(task.id!);
-                                }
-                              },
                             ),
                           ),
+                          onToggle: () {
+                            if (store.offlineMode) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Offline mode: connect to internet to edit.',
+                                  ),
+                                ),
+                              );
+                              return;
+                            }
+                            if (task.id != null) {
+                              store.toggleComplete(task.id!);
+                            }
+                          },
                         ),
+                      ),
+                    ),
                   const SizedBox(height: 20),
                   if (overdue > 0) ...[
                     const Padding(
@@ -485,14 +483,12 @@ class DashboardScreen extends StatelessWidget {
 
     return Column(
       children: upcoming
-          .take(3)
           .map(
             (task) => GestureDetector(
               onTap: () => Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) =>
-                      TaskDetailScreen(store: store, task: task),
+                  builder: (_) => TaskDetailScreen(store: store, task: task),
                 ),
               ),
               child: Container(

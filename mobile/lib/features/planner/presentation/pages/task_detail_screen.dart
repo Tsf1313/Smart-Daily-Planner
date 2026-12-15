@@ -185,6 +185,17 @@ class TaskDetailScreen extends StatelessWidget {
                     _formatRepeat(currentTask),
                     AppColors.primary,
                   ),
+                  if (currentTask.isRepeatingRoutine &&
+                      currentTask.repeatUntil != null) ...[
+                    const SizedBox(height: 12),
+                    _buildInfoTile(
+                      Icons.event_outlined,
+                      'Repeat until',
+                      MaterialLocalizations.of(context)
+                          .formatMediumDate(currentTask.repeatUntil!),
+                      AppColors.primary,
+                    ),
+                  ],
                 ],
 
                 const SizedBox(height: 12),

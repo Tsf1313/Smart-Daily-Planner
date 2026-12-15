@@ -34,6 +34,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
   TimeOfDay _endTime = const TimeOfDay(hour: 11, minute: 0);
 
   // Repeat options for Routine: 'never', 'daily', 'weekdays' (weekly)
+  DateTime? _repeatUntil;
   String _repeatRule = 'never';
   Set<int> _selectedWeekdays = {1}; // Monday=1 .. Sunday=7
 
@@ -89,6 +90,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
         );
       }
 
+      _repeatUntil = existing.repeatUntil;
       _repeatRule = existing.repeatRule ?? 'never';
       if (existing.weekdays.isNotEmpty) {
         _selectedWeekdays = existing.weekdays.toSet();
@@ -210,6 +212,11 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                   _repeatRule == 'never' ? 'DATE' : 'STARTS FROM',
                 ),
                 _buildDatePicker(),
+                if (_repeatRule != 'never') ...[
+                  const SizedBox(height: 14),
+                  _buildSectionLabel('REPEAT UNTIL (OPTIONAL)'),
+                  _buildDatePicker(end: true),
+                ],
               ] else ...[
                 _buildSectionLabel('DUE DATE'),
                 _buildDatePicker(),
@@ -523,9 +530,10 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
     );
   }
 
-  Widget _buildDatePicker() {
+  Widget _buildDatePicker({bool end = false}) {
+    final date = end ? _repeatUntil : _selectedDate;
     return GestureDetector(
-      onTap: _pickDate,
+      onTap: () => _pickDate(end: end),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
         decoration: BoxDecoration(
@@ -541,13 +549,25 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
               color: AppColors.primary,
             ),
             const SizedBox(width: 8),
-            Text(
-              '${_selectedDate.day} ${_monthName(_selectedDate.month)} ${_selectedDate.year}',
-              style: const TextStyle(
-                fontSize: 13,
-                color: AppColors.textPrimary,
+            Expanded(
+              child: Text(
+                date == null
+                    ? 'No end date'
+                    : '${date.day} ${_monthName(date.month)} ${date.year}',
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: AppColors.textPrimary,
+                ),
               ),
             ),
+            if (end && date != null)
+              IconButton(
+                tooltip: 'Clear end date',
+                onPressed: () => setState(() => _repeatUntil = null),
+                icon: const Icon(Icons.close, size: 18),
+                constraints: const BoxConstraints(),
+                padding: EdgeInsets.zero,
+              ),
           ],
         ),
       ),
@@ -770,12 +790,17 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
     );
   }
 
-  Future<void> _pickDate() async {
+  Future<void> _pickDate({bool end = false}) async {
+    final start = DateUtils.dateOnly(_selectedDate);
+    final initial = end ? (_repeatUntil ?? start) : start;
+    final first = DateTime.now().subtract(const Duration(days: 365));
+    final last = DateTime.now().add(const Duration(days: 365 * 2));
     final picked = await showDatePicker(
       context: context,
-      initialDate: _selectedDate,
-      firstDate: DateTime.now().subtract(const Duration(days: 365)),
-      lastDate: DateTime.now().add(const Duration(days: 365 * 2)),
+      helpText: end ? 'Repeat until (inclusive)' : null,
+      initialDate: initial,
+      firstDate: end ? start : (start.isBefore(first) ? start : first),
+      lastDate: initial.isAfter(last) ? initial : last,
       builder: (context, child) => Theme(
         data: Theme.of(context).copyWith(
           colorScheme: const ColorScheme.light(primary: AppColors.primary),
@@ -783,7 +808,22 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
         child: child!,
       ),
     );
-    if (picked != null) setState(() => _selectedDate = picked);
+    if (!mounted || picked == null) return;
+    setState(() {
+      if (end) {
+        _repeatUntil = picked;
+        return;
+      }
+      _selectedDate = picked;
+      if (_repeatUntil?.isBefore(picked) ?? false) {
+        _repeatUntil = null;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('End date cleared because the new start is later.'),
+          ),
+        );
+      }
+    });
   }
 
   Future<void> _pickCustomTime({required bool isStart}) async {
@@ -924,6 +964,23 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
 
       final isRoutine = _entryType == 'routine';
       if (isRoutine) {
+        if (_repeatRule == 'weekdays' &&
+            _repeatUntil != null &&
+            !_selectedWeekdays.any((day) {
+              final first = DateTime(
+                dateOnly.year,
+                dateOnly.month,
+                dateOnly.day + (day - dateOnly.weekday + 7) % 7,
+              );
+              return !first.isAfter(_repeatUntil!);
+            })) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Choose a repeat day within the date range.'),
+            ),
+          );
+          return;
+        }
         final startMins = _startTime.hour * 60 + _startTime.minute;
         final endMins = _endTime.hour * 60 + _endTime.minute;
         if (endMins <= startMins) {
@@ -960,7 +1017,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
         reminderMinutes: _reminderMinutes,
         locationName: _locationName,
         facilityId: _facilityId,
-        repeatUntil: widget.task?.repeatUntil,
+        repeatUntil: isRoutine && _repeatRule != 'never' ? _repeatUntil : null,
         latitude: _latitude,
         longitude: _longitude,
         photoPath: _photoPath,
