@@ -103,7 +103,8 @@ class _TaskListScreenState extends State<TaskListScreen> {
           ),
           body: Column(
             children: [
-              if (store.offlineMode) _buildOfflineBanner(),
+              if (widget.store == null && store.offlineMode)
+                _buildOfflineBanner(),
               _buildFilterChips(),
               _buildStatsRow(store),
               Expanded(

@@ -131,6 +131,14 @@ class _StudentHomeState extends State<StudentHome> {
     planner: planner,
     cache: cache,
     displayName: widget.user.displayName,
-    profile: ProfilePage(user: widget.user, photos: ProfilePhoto(api)),
+    profile: ListenableBuilder(
+      listenable: planner,
+      builder: (_, _) => ProfilePage(
+        user: widget.user,
+        photos: ProfilePhoto(api),
+        offline: planner.offlineMode,
+        retry: planner.busy ? null : planner.refresh,
+      ),
+    ),
   );
 }

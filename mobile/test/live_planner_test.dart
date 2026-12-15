@@ -243,7 +243,13 @@ void main() {
 
     expect(find.text('Real report'), findsOneWidget);
     expect(find.textContaining('TSF'), findsOneWidget);
+    planner.updatePreferences(offlineMode: true);
     await tap('Tasks');
+    expect(find.text('Read-only. Reconnect to update tasks.'), findsOneWidget);
+    expect(find.textContaining('Offline Read-Only Mode'), findsNothing);
+    planner.updatePreferences(offlineMode: false);
+    await tester.pumpAndSettle();
+    expect(find.text('Read-only. Reconnect to update tasks.'), findsNothing);
     expect(find.text('Real report'), findsOneWidget);
     expect(find.text('Library Book Return'), findsNothing);
     await tap('Real report');
