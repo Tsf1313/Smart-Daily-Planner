@@ -1,3 +1,5 @@
+import 'planner_components.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_theme.dart';
@@ -51,7 +53,7 @@ class EmptyState extends StatelessWidget {
             ),
             if (buttonLabel != null) ...[
               const SizedBox(height: 20),
-              ElevatedButton(onPressed: onButtonTap, child: Text(buttonLabel!)),
+              PlannerButton(onPressed: onButtonTap, child: Text(buttonLabel!)),
             ],
           ],
         ),

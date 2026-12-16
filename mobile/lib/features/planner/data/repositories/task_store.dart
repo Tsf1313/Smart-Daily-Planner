@@ -19,7 +19,7 @@ class TaskStore extends ChangeNotifier {
 
   // App preferences state
   bool notificationsEnabled = true;
-  int? defaultReminderMinutes = 15; // null = Off, 15, 30
+  int? defaultReminderMinutes = 30; // null = Off, 15, 30
   bool weekStartsMonday = true;
   bool offlineMode = false;
 

@@ -33,8 +33,19 @@ export default function App() {
       setPortal(session)
     } catch (error) {
       await signOut(auth)
-      if (error.code?.startsWith('auth/')) throw new Error('Sign-in failed. Check your credentials and connection.', { cause: error })
-      throw new Error('Check your administrator access and the planner API connection.', { cause: error })
+      const code = error.code
+      const reason = code === 'auth/network-request-failed'
+        ? 'Cannot reach sign-in services. Check your connection and try again.'
+        : code === 'auth/too-many-requests'
+          ? 'Too many attempts. Wait a few minutes before signing in again.'
+          : ['auth/invalid-credential', 'auth/invalid-login-credentials', 'auth/user-not-found', 'auth/wrong-password', 'auth/invalid-email'].includes(code)
+            ? 'Email or password is incorrect. Check both fields and try again.'
+            : code === 'admin/denied'
+              ? 'This account does not have active administrator access.'
+              : code?.startsWith('auth/')
+                ? 'Sign-in is unavailable. Try again later.'
+                : 'Cannot connect to the planner service. Check the server and retry.'
+      throw new Error(reason, { cause: error })
     }
 
     function logout(expired) {

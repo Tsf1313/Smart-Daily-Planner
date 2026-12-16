@@ -1,3 +1,5 @@
+import '../../../../core/widgets/planner_components.dart';
+import '../../../planner/presentation/widgets/planner_pickers.dart';
 import '../../../alerts/planner_reminders.dart' show malaysiaNow;
 import '../../../planner/presentation/widgets/planner_task_card.dart';
 
@@ -121,6 +123,7 @@ class _CalendarScreenState extends State<CalendarScreen>
               labelColor: AppColors.primary,
               unselectedLabelColor: AppColors.textSecondary,
               indicatorColor: AppColors.primary,
+              indicatorSize: TabBarIndicatorSize.tab,
               indicatorWeight: 2.5,
               labelPadding: const EdgeInsets.symmetric(horizontal: 4),
               labelStyle: const TextStyle(
@@ -184,7 +187,9 @@ class _CalendarScreenState extends State<CalendarScreen>
                 store.addTask(newTask);
               }
             },
-            child: const Icon(Icons.add),
+            child: store.offlineMode
+                ? const Icon(Icons.add)
+                : const PlannerAddIcon(),
           ),
         );
       },
@@ -192,12 +197,14 @@ class _CalendarScreenState extends State<CalendarScreen>
   }
 
   Future<void> _jumpToDate() async {
-    final date = await showDatePicker(
+    final store = widget.store ?? TaskStore.instance;
+    final date = await plannerDate(
+      tasks: store.tasks,
+      monday: store.weekStartsMonday,
       context: context,
       initialDate: _selectedDate,
       firstDate: DateTime(1900),
       lastDate: DateTime(2200, 12, 31),
-      initialEntryMode: DatePickerEntryMode.inputOnly,
     );
     if (mounted && date != null) setState(() => _selectedDate = date);
   }
@@ -1008,6 +1015,7 @@ class _CalendarScreenState extends State<CalendarScreen>
         ? tasks.first
         : await showModalBottomSheet<Task>(
             context: context,
+            showDragHandle: true,
             builder: (ctx) => SafeArea(
               child: ListView(
                 shrinkWrap: true,

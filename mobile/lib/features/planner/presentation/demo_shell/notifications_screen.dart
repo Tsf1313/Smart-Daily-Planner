@@ -137,7 +137,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         'Reminder',
         'Task Reminder',
         '${r.at.toString().substring(0, 16)} MYT',
-        Icons.alarm,
+        Icons.notifications_active_outlined,
         AppColors.primary,
       );
     }
@@ -357,11 +357,15 @@ class _NotificationCard extends StatelessWidget {
           decoration: BoxDecoration(
             color: AppColors.surface,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: item.isRead
-                  ? const Color(0xFFE5E7EB)
-                  : AppColors.primary.withValues(alpha: 0.5),
-            ),
+            border: item.id?.startsWith('Reminder:') == true
+                ? const Border(
+                    left: BorderSide(color: AppColors.primary, width: 4),
+                  )
+                : Border.all(
+                    color: item.isRead
+                        ? const Color(0xFFE5E7EB)
+                        : item.color.withValues(alpha: .28),
+                  ),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.04),
@@ -410,7 +414,7 @@ class _NotificationCard extends StatelessWidget {
                         const Icon(
                           Icons.access_time,
                           size: 12,
-                          color: AppColors.textHint,
+                          color: AppColors.textSecondary,
                         ),
                         const SizedBox(width: 4),
                         Flexible(

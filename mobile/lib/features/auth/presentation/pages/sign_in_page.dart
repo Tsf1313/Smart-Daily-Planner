@@ -165,7 +165,17 @@ class _SignInPageState extends State<SignInPage> {
     } on FirebaseAuthException catch (e) {
       error = _resetConnection(e) || e.code == 'network-request-failed'
           ? 'Connection interrupted. Check your internet and try again.'
-          : e.message ?? 'Please check your details and try again.';
+          : switch (e.code) {
+              'invalid-credential' || 'wrong-password' || 'user-not-found' => 'Email or password is incorrect. Try again or reset your password.',
+              'invalid-email' => 'Enter a valid email address.',
+              'too-many-requests' =>
+                'Too many attempts. Please wait before trying again.',
+              'weak-password' =>
+                'Choose a stronger password with at least six characters.',
+              'email-already-in-use' =>
+                'That email is already registered. Try signing in.',
+              _ => 'Please check your details and try again.',
+            };
     } on GoogleSignInException catch (e) {
       if (e.code != GoogleSignInExceptionCode.canceled) {
         error = 'Google sign-in failed. Try again or use email.';

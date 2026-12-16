@@ -80,7 +80,7 @@ void main() {
       expect(find.text('No end date'), findsNothing);
       await tap(rule);
       await tap('No end date');
-      await tap('OK');
+      await tap('Confirm Date');
       await tap('Save Routine Activity');
       expect(saved!.repeatUntil, saved!.dueDate);
       expect(saved!.occursOn(saved!.dueDate), isTrue);

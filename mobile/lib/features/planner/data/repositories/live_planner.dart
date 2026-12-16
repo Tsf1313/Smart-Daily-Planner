@@ -122,12 +122,12 @@ PlannerRow encodeTask(Task task) {
 
 class LivePlanner extends TaskStore {
   LivePlanner(this.api, this.cache, this.report) : super.empty() {
-    defaultReminderMinutes = null;
     offlineMode = true;
   }
   final PlannerClient api;
   final DeadlineCache cache;
   final void Function(String) report;
+  void Function(Task)? onCreated;
   bool busy = false, closed = false;
 
   List<Task> items = [];
@@ -362,7 +362,7 @@ class LivePlanner extends TaskStore {
   }
 
   Future<void> refresh() => _run(null);
-  Future<void> _run(Future<void> Function()? change) async {
+  Future<void> _run(Future<void> Function()? change, {Task? created}) async {
     if (closed || busy || (offlineMode && change != null)) return;
     busy = true;
     notifyListeners();
@@ -434,6 +434,7 @@ class LivePlanner extends TaskStore {
       } on FileSystemException {
         report('Offline copy could not be updated.');
       }
+      if (!closed && created != null) onCreated?.call(created);
     } catch (e) {
       if (closed) return;
       if (e is ApiFailure && (e.status == 401 || e.status == 403)) {
@@ -526,7 +527,7 @@ class LivePlanner extends TaskStore {
 
   @override
   void addTask(Task task) {
-    _run(() => save(task, false));
+    _run(() => save(task, false), created: task);
   }
 
   @override

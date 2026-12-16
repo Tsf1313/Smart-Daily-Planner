@@ -32,6 +32,12 @@ class PlannerTaskCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final done = task.isCompletedOn(occurrence ?? now);
+    final lateTask =
+        !done &&
+        task.overdueAt(now) &&
+        (!task.isRepeatingRoutine ||
+            occurrence == null ||
+            DateUtils.isSameDay(occurrence, now));
     final color = done
         ? AppColors.success
         : switch (task.priority) {
@@ -52,6 +58,7 @@ class PlannerTaskCard extends StatelessWidget {
             if (task.dueTime != null) task.dueTime!.formatShort(),
           ].join(' · ')
         : [
+            if (lateTask) "Overdue",
             if (occurrence == null && !task.occursOn(now))
               task.isRepeatingRoutine
                   ? (task.repeatRule == 'daily' ? 'Daily' : 'Weekly')
@@ -122,6 +129,8 @@ class PlannerTaskCard extends StatelessWidget {
                                 : null,
                             color: done
                                 ? AppColors.textSecondary
+                                : lateTask
+                                ? const Color(0xffbe123c)
                                 : AppColors.textPrimary,
                           ),
                         ),
@@ -169,6 +178,14 @@ class PlannerTaskCard extends StatelessWidget {
                         ],
                       ],
                     ),
+                  ),
+                ),
+                const Padding(
+                  padding: EdgeInsets.only(top: 14, left: 4),
+                  child: Icon(
+                    Icons.chevron_right,
+                    size: 18,
+                    color: Color(0xff94a3b8),
                   ),
                 ),
               ],

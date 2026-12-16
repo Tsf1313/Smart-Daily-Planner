@@ -38,7 +38,17 @@ Future<void> toggleWithUndo(
     ..clearSnackBars()
     ..showSnackBar(
       SnackBar(
-        content: Text(wasDone ? 'Task reopened' : 'Task completed'),
+        content: Row(
+          children: [
+            Icon(
+              wasDone ? Icons.replay : Icons.check_circle,
+              color: const Color(0xff00d9a6),
+              size: 18,
+            ),
+            const SizedBox(width: 8),
+            Expanded(child: Text(wasDone ? 'Task reopened' : 'Task completed')),
+          ],
+        ),
         duration: const Duration(seconds: 5),
         persist: false,
         action: SnackBarAction(

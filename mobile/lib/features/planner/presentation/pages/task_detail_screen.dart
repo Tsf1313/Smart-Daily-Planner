@@ -1,3 +1,4 @@
+import '../../../../core/widgets/planner_components.dart';
 import '../../../alerts/planner_reminders.dart' show malaysiaNow;
 import '../widgets/completion_feedback.dart';
 
@@ -40,6 +41,11 @@ class TaskDetailScreen extends StatelessWidget {
             (!currentTask.isRepeatingRoutine ||
                 DateUtils.isSameDay(targetDate, now));
         final isDone = currentTask.isCompletedOn(targetDate);
+        final statusColor = isDone
+            ? const Color(0xff047857)
+            : lateOccurrence
+            ? const Color(0xffbe123c)
+            : const Color(0xff92400e);
 
         return Scaffold(
           backgroundColor: AppColors.background,
@@ -89,7 +95,7 @@ class TaskDetailScreen extends StatelessWidget {
               ? SafeArea(
                   top: false,
                   minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                  child: ElevatedButton.icon(
+                  child: PlannerButton(
                     onPressed: store.savingChecklist
                         ? null
                         : () => toggleWithUndo(
@@ -99,18 +105,7 @@ class TaskDetailScreen extends StatelessWidget {
                             targetDate,
                             closeDetails: true,
                           ),
-                    icon: Icon(
-                      isDone ? Icons.replay : Icons.check_circle_outline,
-                    ),
-                    label: Text(isDone ? 'Reopen Task' : 'Mark as Complete'),
-                    style: ElevatedButton.styleFrom(
-                      foregroundColor: isDone
-                          ? AppColors.textPrimary
-                          : Colors.white,
-                      backgroundColor: isDone
-                          ? AppColors.warning
-                          : AppColors.success,
-                    ),
+                    child: Text(isDone ? 'Reopen Task' : 'Mark as Complete'),
                   ),
                 )
               : null,
@@ -166,9 +161,7 @@ class TaskDetailScreen extends StatelessWidget {
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color: isDone
-                                  ? AppColors.success.withValues(alpha: 0.1)
-                                  : AppColors.warning.withValues(alpha: 0.1),
+                              color: statusColor.withValues(alpha: .09),
                               borderRadius: BorderRadius.circular(20),
                             ),
                             child: Text(
@@ -178,9 +171,7 @@ class TaskDetailScreen extends StatelessWidget {
                                   ? 'Overdue'
                                   : 'Pending',
                               style: TextStyle(
-                                color: isDone
-                                    ? AppColors.success
-                                    : AppColors.warning,
+                                color: statusColor,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -396,33 +387,21 @@ class TaskDetailScreen extends StatelessWidget {
     );
   }
 
-  void _confirmDelete(BuildContext context, TaskStore store, Task currentTask) {
-    showDialog(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Delete Task'),
-        content: const Text('Are you sure you want to delete this task?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () {
-              if (currentTask.id != null) {
-                store.deleteTask(currentTask.id!);
-              }
-              Navigator.pop(context);
-              Navigator.pop(context);
-            },
-            child: const Text(
-              'Delete',
-              style: TextStyle(color: AppColors.error),
-            ),
-          ),
-        ],
-      ),
-    );
+  Future<void> _confirmDelete(
+    BuildContext context,
+    TaskStore store,
+    Task currentTask,
+  ) async {
+    final id = currentTask.id;
+    if (id == null ||
+        !await confirmTaskDeletion(context, currentTask.title) ||
+        !context.mounted ||
+        store.offlineMode ||
+        store.savingChecklist) {
+      return;
+    }
+    store.deleteTask(id);
+    Navigator.pop(context);
   }
 
   Widget _buildInfoGrid(Task t) {

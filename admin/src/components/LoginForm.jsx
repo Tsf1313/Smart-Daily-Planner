@@ -60,6 +60,7 @@ function LoginForm({ login }) {
     if (Object.keys(validationErrors).length > 0) return
 
     if (busy) return
+    setIsPasswordVisible(false)
     setBusy(true)
     try {
       await login(email.trim(), password)
@@ -77,6 +78,7 @@ function LoginForm({ login }) {
         <input
           autoComplete="username"
           className="form-input"
+          disabled={busy}
           id="admin-email"
           name="email"
           onChange={() => handleChange('email')}
@@ -98,6 +100,7 @@ function LoginForm({ login }) {
           <input
             autoComplete="current-password"
             className="form-input form-input--with-action"
+            disabled={busy}
             id="admin-password"
             name="password"
             onChange={() => handleChange('password')}
@@ -131,7 +134,7 @@ function LoginForm({ login }) {
       </button>
 
       {statusMessage && (
-        <p className="form-status" role="status" aria-live="polite">
+        <p className="form-status" role="alert">
           {statusMessage}
         </p>
       )}

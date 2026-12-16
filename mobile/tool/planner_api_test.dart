@@ -67,8 +67,11 @@ void main() {
         priority: 'high',
         dueDate: day,
       );
+      Task? created;
+      store.onCreated = (value) => created = value;
       store.addTask(task);
       await settle();
+      expect(created?.title, task.title);
       final id = store.tasks.single.id!;
       final report = store.tasks.single;
       store.toggleSubtask(report, report.subtasks.single, day);

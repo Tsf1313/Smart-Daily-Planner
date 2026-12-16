@@ -378,3 +378,36 @@
     margin-left: 46px;
   }
 }
+
+.system-status-card__heading { flex-wrap: wrap; }
+.system-status-card__heading > div { flex: 1 1 260px; }
+.statistics-refresh {
+  border: 1px solid #ddd9ff;
+  border-radius: 12px;
+  padding: 11px 18px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: #4f46e5;
+  background: #f5f5ff;
+  cursor: pointer;
+}
+.statistics-refresh:hover { background: #ede9ff; }
+.statistics-refresh:disabled { color: #64748b; cursor: wait; }
+.statistics-loading span {
+  display: block;
+  height: 40px;
+  margin-block: 12px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, #ede9ff 36px, transparent 36px 48px, #f5f5ff 48px);
+}
+.system-status-item__state {
+  justify-content: center;
+  min-width: 36px;
+  padding: 5px 10px;
+  border-radius: 12px;
+  color: #4f46e5;
+  background: #f5f5ff;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}

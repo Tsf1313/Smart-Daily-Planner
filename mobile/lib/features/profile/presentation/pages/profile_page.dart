@@ -1,3 +1,4 @@
+import '../../../../core/widgets/planner_components.dart';
 import '../../../planner/data/repositories/live_planner.dart';
 import '../../../planner/presentation/demo_shell/preferences_screen.dart';
 
@@ -158,13 +159,9 @@ class _ProfilePageState extends State<ProfilePage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (widget.offline)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Profile is read-only offline.'),
-                  trailing: TextButton(
-                    onPressed: widget.retry,
-                    child: const Text('Retry'),
-                  ),
+                ConnectionBanner(
+                  message: 'Profile is read-only offline.',
+                  retry: widget.retry,
                 ),
               Material(
                 color: Colors.white,

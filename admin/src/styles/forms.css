@@ -117,9 +117,16 @@
 .form-status {
   margin: 16px 0 0;
   padding: 12px 14px;
-  border: 1px solid #f3d37b;
+  border: 1px solid #fecdd3;
   border-radius: 10px;
-  background: #fff9e8;
-  color: #76520a;
+  background: #fff1f2;
+  color: #9f1239;
   font: var(--text-caption);
+}
+
+/* Keep the labelled visibility control as the only reveal button in Edge. */
+#admin-password::-ms-reveal { display: none; }
+.form-password-toggle:focus-visible {
+  outline: 2px solid var(--color-primary-dark);
+  outline-offset: 2px;
 }

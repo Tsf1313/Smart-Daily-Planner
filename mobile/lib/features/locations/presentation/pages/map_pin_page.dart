@@ -1,6 +1,9 @@
+import '../../../../core/widgets/planner_components.dart';
 import '../../../../app/app_theme.dart';
 
 import 'dart:async';
+
+import 'saved_locations_page.dart';
 
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
@@ -179,7 +182,7 @@ class _MapPinPageState extends State<MapPinPage> {
       if (!mounted || key != generation) return;
       final title = external
           ? 'OpenStreetMap within 1 km'
-          : 'Registered facilities within 5 km';
+          : 'Campus facilities within 5 km';
       if (places.isEmpty) {
         status(
           external
@@ -310,6 +313,60 @@ class _MapPinPageState extends State<MapPinPage> {
               padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
               child: Column(
                 children: [
+                  if (!typing)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Material(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            child: ListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
+                              leading: const Icon(
+                                Icons.search,
+                                color: AppColors.primaryDark,
+                              ),
+                              title: const Text(
+                                'Search campus facilities',
+                                style: TextStyle(fontSize: 13),
+                              ),
+                              onTap: busy || saving
+                                  ? null
+                                  : () => search(
+                                      pin?.point ?? map.camera.center,
+                                      false,
+                                    ),
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Saved locations',
+                          icon: const Icon(
+                            Icons.bookmarks_outlined,
+                            color: AppColors.primaryDark,
+                          ),
+                          onPressed: busy || saving
+                              ? null
+                              : () async {
+                                  final place = await Navigator.push<MapPin>(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) =>
+                                          SavedLocationsPage(api: widget.api),
+                                    ),
+                                  );
+                                  if (mounted && place != null) {
+                                    select(place);
+                                    setState(
+                                      () => saved = (place.point, place.name),
+                                    );
+                                  }
+                                },
+                        ),
+                      ],
+                    ),
                   if (busy) const LinearProgressIndicator(),
                   if (!typing)
                     Padding(
@@ -374,7 +431,7 @@ class _MapPinPageState extends State<MapPinPage> {
                                   child: const Icon(
                                     Icons.location_pin,
                                     size: 40,
-                                    color: Colors.red,
+                                    color: AppColors.primary,
                                   ),
                                 ),
                             ],
@@ -469,7 +526,7 @@ class _MapPinPageState extends State<MapPinPage> {
                         const SizedBox(height: 8),
                         ListenableBuilder(
                           listenable: name,
-                          builder: (_, _) => ElevatedButton(
+                          builder: (_, _) => PlannerButton(
                             onPressed:
                                 saving ||
                                     pin == null ||

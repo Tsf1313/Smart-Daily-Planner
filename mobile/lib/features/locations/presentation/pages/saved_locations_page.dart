@@ -1,3 +1,5 @@
+import '../../../../core/widgets/empty_state.dart';
+
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -94,21 +96,25 @@ class _SavedLocationsPageState extends State<SavedLocationsPage> {
           }
           final places = snapshot.requireData;
           if (places.isEmpty) {
-            return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'No saved locations yet. Choose a pin on the map and tap the bookmark to save it.',
-                ),
-              ),
+            return const EmptyState(
+              icon: Icons.bookmark_border,
+              title: 'No saved locations yet',
+              subtitle:
+                  'Choose a pin on the map and tap the bookmark to save it.',
             );
           }
-          return ListView.builder(
+          return ListView.separated(
+            padding: const EdgeInsets.all(16),
+            separatorBuilder: (_, _) => const SizedBox(height: 10),
             itemCount: places.length,
             itemBuilder: (context, index) {
               final pin = places[index];
               return ListTile(
-                leading: const Icon(Icons.bookmark),
+                tileColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                leading: const Icon(Icons.bookmark, color: Color(0xff4f46e5)),
                 title: Text(pin.name),
                 subtitle: Text(
                   '${pin.point.latitude.toStringAsFixed(5)}, ${pin.point.longitude.toStringAsFixed(5)}',

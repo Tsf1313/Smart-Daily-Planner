@@ -1,3 +1,6 @@
+import '../core/widgets/planner_components.dart';
+import '../features/planner/data/models/task_model.dart' show Task;
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -33,9 +36,37 @@ class StudentShell extends StatefulWidget {
 
 class _StudentShellState extends State<StudentShell> {
   Timer? clock;
+  int taskListRevision = 0;
+
+  Future<void> created(Task task) async {
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    final time = task.isRoutine ? task.startTime : task.dueTime;
+    final detail = [
+      MaterialLocalizations.of(context).formatMediumDate(task.dueDate),
+      if (time != null) time.formatShort(),
+    ].join(' · ');
+    final view = await showTaskSuccess(context, task.title, detail);
+    if (!mounted || !view) return;
+    // Clear stale search and status filters so the new task is visible.
+    setState(() {
+      taskListRevision++;
+      active = PlannerTab.tasks;
+    });
+  }
+
+  @override
+  void didUpdateWidget(StudentShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.planner != widget.planner) {
+      oldWidget.planner?.onCreated = null;
+      widget.planner?.onCreated = created;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    widget.planner?.onCreated = created;
     if (widget.planner != null) {
       clock = Timer.periodic(
         const Duration(minutes: 1),
@@ -46,6 +77,7 @@ class _StudentShellState extends State<StudentShell> {
 
   @override
   void dispose() {
+    widget.planner?.onCreated = null;
     clock?.cancel();
     super.dispose();
   }
@@ -86,45 +118,63 @@ class _StudentShellState extends State<StudentShell> {
       backgroundColor: paper,
       body: SafeArea(
         bottom: false,
-        child: IndexedStack(
-          index: active == PlannerTab.profile
-              ? 1
-              : planner == null
-              ? 0
-              : switch (active) {
-                  PlannerTab.tasks => 2,
-                  PlannerTab.calendar => 3,
-                  PlannerTab.alerts => 4,
-                  _ => 0,
-                },
+        child: Stack(
+          fit: StackFit.expand,
           children: [
-            if (planner == null)
-              DashboardPage(
-                api: widget.api,
-                cache: widget.cache,
-                displayName: widget.displayName,
-                tab: active == PlannerTab.profile ? PlannerTab.home : active,
-                navigate: select,
-              )
-            else
-              plannerTab(
-                planner,
-                RefreshIndicator(
-                  onRefresh: planner.refresh,
-                  child: DashboardScreen(
-                    store: planner,
+            IndexedStack(
+              index: active == PlannerTab.profile
+                  ? 1
+                  : planner == null
+                  ? 0
+                  : switch (active) {
+                      PlannerTab.tasks => 2,
+                      PlannerTab.calendar => 3,
+                      PlannerTab.alerts => 4,
+                      _ => 0,
+                    },
+              children: [
+                if (planner == null)
+                  DashboardPage(
+                    api: widget.api,
+                    cache: widget.cache,
                     displayName: widget.displayName,
-                    onSeeAllTasks: () => select(PlannerTab.tasks),
-                    onProfile: () => select(PlannerTab.profile),
+                    tab: active == PlannerTab.profile
+                        ? PlannerTab.home
+                        : active,
+                    navigate: select,
+                  )
+                else
+                  plannerTab(
+                    planner,
+                    RefreshIndicator(
+                      onRefresh: planner.refresh,
+                      child: DashboardScreen(
+                        store: planner,
+                        displayName: widget.displayName,
+                        onSeeAllTasks: () => select(PlannerTab.tasks),
+                        onProfile: () => select(PlannerTab.profile),
+                      ),
+                    ),
                   ),
-                ),
-              ),
-            widget.profile,
-            if (planner != null) ...[
-              plannerTab(planner, TaskListScreen(store: planner)),
-              plannerTab(planner, CalendarScreen(store: planner)),
-              plannerTab(planner, NotificationsScreen(planner: planner)),
-            ],
+                widget.profile,
+                if (planner != null) ...[
+                  plannerTab(
+                    planner,
+                    TaskListScreen(
+                      key: ValueKey(taskListRevision),
+                      store: planner,
+                    ),
+                  ),
+                  plannerTab(planner, CalendarScreen(store: planner)),
+                  plannerTab(planner, NotificationsScreen(planner: planner)),
+                ],
+              ],
+            ),
+            if (planner != null &&
+                planner.busy &&
+                planner.tasks.isEmpty &&
+                active != PlannerTab.profile)
+              const ColoredBox(color: paper, child: PlannerSkeleton()),
           ],
         ),
       ),
@@ -176,14 +226,7 @@ class _StudentShellState extends State<StudentShell> {
     children: [
       if (planner.busy) const LinearProgressIndicator(),
       if (planner.offlineMode && !planner.busy)
-        Row(
-          children: [
-            const Expanded(
-              child: Text('Read-only. Reconnect to update tasks.'),
-            ),
-            TextButton(onPressed: planner.refresh, child: const Text('Retry')),
-          ],
-        ),
+        ConnectionBanner(retry: planner.refresh),
       Expanded(
         child: AbsorbPointer(absorbing: planner.busy, child: page),
       ),

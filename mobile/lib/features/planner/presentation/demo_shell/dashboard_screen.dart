@@ -1,3 +1,4 @@
+import '../../../../core/widgets/planner_components.dart';
 import '../widgets/completion_feedback.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -130,7 +131,9 @@ class DashboardScreen extends StatelessWidget {
                     );
                     if (context.mounted && task != null) vm.add(task);
                   },
-            child: const Icon(Icons.add),
+            child: state.readOnly
+                ? const Icon(Icons.add)
+                : const PlannerAddIcon(),
           ),
         );
       },

@@ -103,9 +103,11 @@ function OverviewPage() {
             <h2 id="system-status-heading">Planner statistics</h2>
             <p>Today follows Malaysia time. Pending counts exclude overdue work.</p>
           </div>
-          <button type="button" onClick={() => { setData(null); setVersion(v => v + 1) }}>Refresh</button>
+          <button className="statistics-refresh" disabled={data === null} type="button" onClick={() => { setData(null); setVersion(v => v + 1) }}>{data === null ? 'Refreshing…' : 'Refresh'}</button>
         </div>
-        {data === null && <p role="status">Loading statistics…</p>}
+        {data === null && <div role="status" aria-label="Loading statistics" className="statistics-loading">
+          {[0, 1, 2].map(row => <span key={row} />)}
+        </div>}
         {data === false && <p role="alert">Statistics unavailable. Try refreshing.</p>}
         <ul className="system-status-list">
           {metrics.map(([title, value, icon]) => (

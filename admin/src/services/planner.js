@@ -24,7 +24,10 @@ export async function openPortal(user, expired, base = '/api/v1') {
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     })
-    if ([401, 403].includes(response.status)) expired()
+    if ([401, 403].includes(response.status)) {
+      expired()
+      throw Object.assign(new Error('Access denied.'), { code: response.status === 403 ? 'admin/denied' : 'auth/session-expired' })
+    }
     const result = await response.json()
     if (!response.ok || !result.data) throw new Error('Planner request failed.')
     return result.data
@@ -32,7 +35,7 @@ export async function openPortal(user, expired, base = '/api/v1') {
 
   const profile = await request('/me')
   if (profile.role !== 'super_admin' || profile.status !== 'active') {
-    throw new Error('Administrator access required.')
+    throw Object.assign(new Error('Administrator access required.'), { code: 'admin/denied' })
   }
   const statistics = () => request('/admin/statistics')
   return {

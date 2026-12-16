@@ -39,6 +39,33 @@ class AppTheme {
   static ThemeData get lightTheme {
     return ThemeData(
       useMaterial3: true,
+      snackBarTheme: const SnackBarThemeData(
+        backgroundColor: AppColors.textPrimary,
+        actionTextColor: AppColors.secondary,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(14)),
+        ),
+        contentTextStyle: TextStyle(
+          fontFamily: 'Poppins',
+          fontSize: 13,
+          color: Colors.white,
+        ),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(44, 44),
+          foregroundColor: AppColors.primaryDark,
+          side: const BorderSide(color: AppColors.primaryLight),
+        ),
+      ),
+
       fontFamily: "Poppins",
       textTheme: const TextTheme(
         headlineSmall: TextStyle(
@@ -80,13 +107,23 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
-          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(
+            fontFamily: "Poppins",
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
           elevation: 0,
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.surface,
+        fillColor: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.error)
+              ? const Color(0xfffff1f2)
+              : states.contains(WidgetState.focused)
+              ? const Color(0xfff3f1ff)
+              : AppColors.surface,
+        ),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 14,
@@ -129,6 +166,7 @@ class AppTheme {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
+        shape: CircleBorder(),
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         elevation: 4,

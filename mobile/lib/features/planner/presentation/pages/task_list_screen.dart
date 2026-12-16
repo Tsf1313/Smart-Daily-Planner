@@ -1,3 +1,4 @@
+import '../../../../core/widgets/planner_components.dart';
 import '../../../alerts/planner_reminders.dart' show malaysiaNow;
 import '../widgets/completion_feedback.dart';
 
@@ -48,7 +49,10 @@ class _TaskListScreenState extends State<TaskListScreen> {
       final matchesSearch =
           _searchQuery.isEmpty ||
           t.title.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-          t.category.toLowerCase().contains(_searchQuery.toLowerCase());
+          t.category.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+          (t.locationName ?? '').toLowerCase().contains(
+            _searchQuery.toLowerCase(),
+          );
       return matchesStatus && matchesCategory && matchesSearch;
     }).toList();
   }
@@ -56,6 +60,16 @@ class _TaskListScreenState extends State<TaskListScreen> {
   @override
   Widget build(BuildContext context) {
     final store = widget.store ?? TaskStore.instance;
+
+    Future<void> addTask() async {
+      final newTask = await Navigator.push<Task>(
+        context,
+        MaterialPageRoute(builder: (_) => AddTaskScreen(store: store)),
+      );
+      if (newTask != null) {
+        store.addTask(newTask);
+      }
+    }
 
     return ListenableBuilder(
       listenable: store,
@@ -75,7 +89,7 @@ class _TaskListScreenState extends State<TaskListScreen> {
                     controller: _searchController,
                     autofocus: true,
                     decoration: const InputDecoration(
-                      hintText: 'Search tasks...',
+                      hintText: 'Tasks or places',
                       border: InputBorder.none,
                       filled: false,
                     ),
@@ -129,10 +143,20 @@ class _TaskListScreenState extends State<TaskListScreen> {
                 ),
               Expanded(
                 child: filtered.isEmpty
-                    ? const EmptyState(
-                        icon: Icons.check_circle_outline,
-                        title: 'No tasks here!',
-                        subtitle: 'Try another filter or search term.',
+                    ? EmptyState(
+                        icon: Icons.event_available_outlined,
+                        title: store.tasks.isEmpty
+                            ? 'No Tasks Scheduled'
+                            : 'No tasks here!',
+                        subtitle: store.tasks.isEmpty
+                            ? (store.offlineMode
+                                  ? 'Reconnect to load your tasks.'
+                                  : 'Add your first study session or deadline.')
+                            : 'Try another filter or search term.',
+                        buttonLabel: store.tasks.isEmpty && !store.offlineMode
+                            ? '+  Create First Task'
+                            : null,
+                        onButtonTap: addTask,
                       )
                     : ListView.builder(
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
@@ -171,6 +195,8 @@ class _TaskListScreenState extends State<TaskListScreen> {
                           return Dismissible(
                             key: ValueKey(task.id),
                             direction: DismissDirection.endToStart,
+                            confirmDismiss: (_) =>
+                                confirmTaskDeletion(context, task.title),
                             onDismissed: (_) => store.deleteTask(task.id!),
                             background: const Align(
                               alignment: Alignment.centerRight,
@@ -186,26 +212,18 @@ class _TaskListScreenState extends State<TaskListScreen> {
               ),
             ],
           ),
-          floatingActionButton: FloatingActionButton(
-            heroTag: null,
-            onPressed: store.offlineMode
-                ? _showOfflineToast
-                : () async {
-                    final newTask = await Navigator.push<Task>(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => AddTaskScreen(store: store),
-                      ),
-                    );
-                    if (newTask != null) {
-                      store.addTask(newTask);
-                    }
-                  },
-            backgroundColor: store.offlineMode
-                ? Colors.grey
-                : AppColors.primary,
-            child: const Icon(Icons.add),
-          ),
+          floatingActionButton: store.tasks.isEmpty && !store.offlineMode
+              ? null
+              : FloatingActionButton(
+                  heroTag: null,
+                  onPressed: store.offlineMode ? _showOfflineToast : addTask,
+                  backgroundColor: store.offlineMode
+                      ? Colors.grey
+                      : AppColors.primary,
+                  child: store.offlineMode
+                      ? const Icon(Icons.add)
+                      : const PlannerAddIcon(),
+                ),
         );
       },
     );
@@ -295,7 +313,7 @@ class _TaskListScreenState extends State<TaskListScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 5),
                     minimumSize: const Size(0, 48),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(24),
                     ),
                     backgroundColor: _selectedFilter == key
                         ? AppColors.primary

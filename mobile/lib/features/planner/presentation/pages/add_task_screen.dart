@@ -1,3 +1,5 @@
+import '../../../../core/widgets/planner_components.dart';
+import '../widgets/planner_pickers.dart';
 import '../../../locations/presentation/pages/saved_locations_page.dart';
 import '../../../alerts/planner_reminders.dart' show malaysiaNow;
 
@@ -44,7 +46,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
   Set<int> _selectedWeekdays = {1}; // Monday=1 .. Sunday=7
 
   // Reminder options: null (Off), 15, or 30
-  int? _reminderMinutes;
+  int? _reminderMinutes = 30;
 
   String? _facilityId;
   String? _locationName;
@@ -72,8 +74,10 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
     final existing = widget.task;
     _subtasks = [...?existing?.subtasks];
     final store = widget.store;
-    if (existing?.id == null && store != null && store.notificationsEnabled) {
-      _reminderMinutes = store.defaultReminderMinutes;
+    if (existing?.id == null && store != null) {
+      _reminderMinutes = store.notificationsEnabled
+          ? store.defaultReminderMinutes
+          : null;
     }
     if (existing != null) {
       _entryType = existing.type;
@@ -148,10 +152,9 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
           : SafeArea(
               top: false,
               minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-              child: ElevatedButton.icon(
+              child: PlannerButton(
                 onPressed: _saveTask,
-                icon: const Icon(Icons.save_outlined),
-                label: Text(
+                child: Text(
                   isEditing
                       ? 'Update Task'
                       : (_entryType == 'routine'
@@ -227,7 +230,12 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                     ],
                   ),
                 ),
-              OutlinedButton.icon(
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.secondary,
+                  foregroundColor: const Color(0xff064e3b),
+                  minimumSize: const Size(0, 44),
+                ),
                 onPressed: _subtasks.length < 50
                     ? () => _editSubtask(null)
                     : null,
@@ -313,7 +321,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                             onPressed: () => setState(() => _dueTime = null),
                           ),
                     onTap: () async {
-                      final picked = await showTimePicker(
+                      final picked = await plannerTime(
                         context: context,
                         helpText: 'Due time (MYT)',
                         initialTime:
@@ -465,14 +473,14 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
 
   Widget _buildPrioritySelector() {
     final priorities = [
-      ('high', AppColors.error, Icons.arrow_upward),
-      ('medium', AppColors.warning, Icons.remove),
-      ('low', AppColors.success, Icons.arrow_downward),
+      ('high', AppColors.error),
+      ('medium', AppColors.warning),
+      ('low', AppColors.success),
     ];
 
     return Row(
       children: priorities.map((p) {
-        final (value, color, icon) = p;
+        final (value, color) = p;
         final isSelected = _selectedPriority == value;
         return Expanded(
           child: Padding(
@@ -483,9 +491,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                 duration: const Duration(milliseconds: 200),
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 decoration: BoxDecoration(
-                  color: isSelected
-                      ? color.withValues(alpha: 0.15)
-                      : AppColors.surface,
+                  color: color.withValues(alpha: isSelected ? 0.16 : 0.075),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
                     color: isSelected
@@ -499,8 +505,8 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Icon(
-                      icon,
-                      size: 14,
+                      isSelected ? Icons.check_circle : Icons.circle,
+                      size: isSelected ? 15 : 9,
                       color: isSelected
                           ? Color.lerp(color, Colors.black, 0.42)
                           : AppColors.textSecondary,
@@ -892,18 +898,14 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
     final initial = end ? (_repeatUntil ?? start) : start;
     final first = malaysiaNow().subtract(const Duration(days: 365));
     final last = malaysiaNow().add(const Duration(days: 365 * 2));
-    final picked = await showDatePicker(
+    final picked = await plannerDate(
+      tasks: (widget.store ?? TaskStore.instance).tasks,
+      monday: (widget.store ?? TaskStore.instance).weekStartsMonday,
       context: context,
       helpText: end ? 'Repeat until (inclusive)' : null,
       initialDate: initial,
       firstDate: end ? start : (start.isBefore(first) ? start : first),
       lastDate: initial.isAfter(last) ? initial : last,
-      builder: (context, child) => Theme(
-        data: Theme.of(context).copyWith(
-          colorScheme: const ColorScheme.light(primary: AppColors.primary),
-        ),
-        child: child!,
-      ),
     );
     if (!mounted || picked == null) return;
     setState(() {
@@ -924,17 +926,11 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
   }
 
   Future<void> _pickCustomTime({required bool isStart}) async {
-    final picked = await showTimePicker(
+    final picked = await plannerTime(
       context: context,
       initialTime: isStart ? _startTime : _endTime,
-      builder: (context, child) => Theme(
-        data: Theme.of(context).copyWith(
-          colorScheme: const ColorScheme.light(primary: AppColors.primary),
-        ),
-        child: child!,
-      ),
     );
-    if (picked != null) {
+    if (mounted && picked != null) {
       setState(() {
         if (isStart) {
           _startTime = picked;
@@ -950,6 +946,8 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
     if (store is LivePlanner) {
       final source = await showModalBottomSheet<String>(
         context: context,
+        showDragHandle: true,
+        isScrollControlled: true,
         builder: (ctx) => SafeArea(
           child: Column(
             mainAxisSize: MainAxisSize.min,

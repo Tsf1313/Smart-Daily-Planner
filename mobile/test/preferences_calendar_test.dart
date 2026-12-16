@@ -50,7 +50,7 @@ void main() {
       await b.refresh();
       expect(b.notificationsEnabled, isTrue);
       expect(b.weekStartsMonday, isTrue);
-      expect(b.defaultReminderMinutes, isNull);
+      expect(b.defaultReminderMinutes, 30);
       final again = open('a');
       await again.refresh();
       expect(again.notificationsEnabled, isFalse);
