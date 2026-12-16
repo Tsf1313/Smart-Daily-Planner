@@ -10,7 +10,8 @@ import '../../../../app/app_theme.dart';
 
 class NotificationsScreen extends StatefulWidget {
   final LivePlanner? planner;
-  const NotificationsScreen({super.key, this.planner});
+  final DateTime Function()? clock;
+  const NotificationsScreen({super.key, this.planner, this.clock});
 
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
@@ -23,12 +24,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   List<_NotifItem> liveItems(LivePlanner planner) {
-    final now = malaysiaNow();
+    final now = widget.clock?.call() ?? malaysiaNow();
     final reminders = planner.notificationsEnabled
         ? nextPerTask(planner.tasks, now)
         : <Reminder>[];
     final withReminder = reminders.map((r) => r.task.id ?? r.task).toSet();
     final result = <_NotifItem>[];
+    final shown = <Object>{};
     void add(
       Task task,
       DateTime day,
@@ -43,7 +45,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           : day;
       final id =
           '$tag:${task.id}:${scheduled.toIso8601String().substring(0, 16)}';
-      if (planner.dismissedAlerts.contains(id)) return;
+      if (planner.dismissedAlerts.contains(id) || !shown.add(task.id ?? task)) {
+        return;
+      }
       result.add(
         _NotifItem(
           id: id,
@@ -68,10 +72,33 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
 
     for (final t in planner.tasks) {
-      if (!t.isDeadline || t.isCompleted || withReminder.contains(t.id ?? t)) {
-        continue;
-      }
       if (t.overdueAt(now)) {
+        if (t.isRoutine) {
+          // One-off routines retain their original day. Repeats follow Home's
+          // current-day rule, even when tomorrow already has a reminder.
+          final date = t.isRepeatingRoutine ? now : t.dueDate;
+          final end = t.endTime;
+          final at = DateTime(
+            date.year,
+            date.month,
+            date.day,
+            end?.hour ?? 0,
+            end?.minute ?? 0,
+          );
+          add(
+            t,
+            at,
+            'Overdue',
+            'Overdue Routine',
+            [
+              Task.dateKey(at),
+              if (end != null) '${end.formatShort()} MYT',
+            ].join(' · '),
+            Icons.error_outline,
+            AppColors.error,
+          );
+          continue;
+        }
         add(
           t,
           t.dueTime == null ? t.dueDate : t.deadlineAt,
@@ -84,8 +111,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           Icons.error_outline,
           AppColors.error,
         );
-      } else if (t.occursOn(now) ||
-          t.occursOn(DateTime(now.year, now.month, now.day + 1))) {
+      } else if (t.isDeadline &&
+          !t.isCompleted &&
+          !withReminder.contains(t.id ?? t) &&
+          (t.occursOn(now) ||
+              t.occursOn(DateTime(now.year, now.month, now.day + 1)))) {
         add(
           t,
           t.dueTime == null ? t.dueDate : t.deadlineAt,

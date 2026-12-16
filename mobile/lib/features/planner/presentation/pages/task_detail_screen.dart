@@ -25,7 +25,6 @@ class TaskDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = this.store ?? TaskStore.instance;
-    final targetDate = occurrenceDate ?? malaysiaNow();
 
     return ListenableBuilder(
       listenable: store,
@@ -34,6 +33,12 @@ class TaskDetailScreen extends StatelessWidget {
           (t) => t?.id == task.id,
           orElse: () => task,
         )!;
+        final now = malaysiaNow();
+        final targetDate = occurrenceDate ?? now;
+        final lateOccurrence =
+            currentTask.overdueAt(now) &&
+            (!currentTask.isRepeatingRoutine ||
+                DateUtils.isSameDay(targetDate, now));
         final isDone = currentTask.isCompletedOn(targetDate);
 
         return Scaffold(
@@ -169,8 +174,7 @@ class TaskDetailScreen extends StatelessWidget {
                             child: Text(
                               isDone
                                   ? '✓ Completed'
-                                  : currentTask.isDeadline &&
-                                        currentTask.overdueAt(malaysiaNow())
+                                  : lateOccurrence
                                   ? 'Overdue'
                                   : 'Pending',
                               style: TextStyle(

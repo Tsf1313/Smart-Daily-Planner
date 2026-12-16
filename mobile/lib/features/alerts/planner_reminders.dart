@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart' show PlatformException;
+
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as zones;
 import 'package:timezone/timezone.dart' as tz;
@@ -30,6 +32,42 @@ List<Reminder> nextPerTask(List<Task> tasks, DateTime now) {
   ).where((r) => seen.add(r.task.id ?? r.task)).toList();
 }
 
+DateTime reminderTime(Task task, DateTime day) {
+  final time = task.isDeadline ? task.dueTime : task.startTime;
+  return DateTime(
+    day.year,
+    day.month,
+    day.day,
+    time?.hour ?? 23,
+    time?.minute ?? 59,
+  ).subtract(Duration(minutes: task.reminderMinutes!));
+}
+
+// Match a delivered Android notification to its original occurrence, even
+// when the reminder was scheduled on the evening before a midnight deadline.
+String reminderTag(Reminder reminder) =>
+    'planner:${reminder.task.id}:${reminder.at.toIso8601String()}:${reminder.task.reminderMinutes}';
+
+bool isCurrentReminder(String tag, Iterable<Task> tasks) {
+  final parts = tag.split(':');
+  if (parts.length < 4 || parts.first != 'planner') return false;
+  final at = DateTime.tryParse(parts.sublist(2, parts.length - 1).join(':'));
+  if (at == null) return false;
+  for (final task in tasks) {
+    final minutes = task.reminderMinutes;
+    if (task.id != parts[1] ||
+        minutes == null ||
+        minutes.toString() != parts.last) {
+      continue;
+    }
+    final day = at.add(Duration(minutes: minutes));
+    return task.occursOn(day) &&
+        !task.isCompletedOn(day) &&
+        reminderTime(task, day) == at;
+  }
+  return false;
+}
+
 List<Reminder> upcomingReminders(List<Task> tasks, DateTime now) {
   final result = <Reminder>[];
   final seen = <(Object, DateTime)>{};
@@ -39,14 +77,7 @@ List<Reminder> upcomingReminders(List<Task> tasks, DateTime now) {
     for (int i = 0; i <= 30; i++) {
       final day = DateTime(now.year, now.month, now.day + i);
       if (!t.occursOn(day) || t.isCompletedOn(day)) continue;
-      final time = t.isDeadline ? t.dueTime : t.startTime;
-      final at = DateTime(
-        day.year,
-        day.month,
-        day.day,
-        time?.hour ?? 23,
-        time?.minute ?? 59,
-      ).subtract(Duration(minutes: minutes));
+      final at = reminderTime(t, day);
       if (at.isAfter(now) && seen.add((t.id ?? t, at))) {
         result.add((at: at, task: t));
       }
@@ -75,6 +106,20 @@ class PlannerReminders {
       await init();
       for (final request in await plugin.pendingNotificationRequests()) {
         if (request.payload == 'planner') await plugin.cancel(id: request.id);
+      }
+      // Cancel obsolete tray items before reusing numeric alarm IDs.
+      try {
+        for (final alert in await plugin.getActiveNotifications()) {
+          final tag = alert.tag;
+          final id = alert.id;
+          if (id == null) continue;
+          final obsolete = tag == null
+              ? alert.channelId == 'planner_alerts' && id >= 4000 && id < 4060
+              : tag.startsWith('planner:') && !isCurrentReminder(tag, tasks);
+          if (obsolete) await plugin.cancel(id: id, tag: tag);
+        }
+      } on PlatformException {
+        // A device that cannot list tray items can still schedule alarms.
       }
       final reminders = upcomingReminders(tasks, malaysiaNow());
       if (reminders.isEmpty) return;
@@ -108,10 +153,11 @@ class PlannerReminders {
             d.hour,
             d.minute,
           ),
-          notificationDetails: const NotificationDetails(
+          notificationDetails: NotificationDetails(
             android: AndroidNotificationDetails(
               'planner_alerts',
               'Planner reminders',
+              tag: reminderTag(reminder),
               importance: Importance.high,
               priority: Priority.high,
             ),
