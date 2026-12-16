@@ -88,6 +88,27 @@ void main() {
     expect(find.text('Add due time (optional)'), findsOneWidget);
   });
 
+  testWidgets('Undo expires after five seconds and keeps the task completed', (
+    tester,
+  ) async {
+    final store = TaskStore.empty()..addTask(deadline);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: TaskListScreen(store: store),
+      ),
+    );
+    await tester.tap(find.byTooltip('Mark as complete'));
+    await tester.pumpAndSettle();
+    expect(store.tasks.single.isCompleted, isTrue);
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.text('Undo'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Undo'), findsNothing);
+    expect(store.tasks.single.isCompleted, isTrue);
+  });
+
   testWidgets('Undo restores a task after completion', (tester) async {
     final store = TaskStore.empty()..addTask(deadline);
     await tester.pumpWidget(

@@ -40,6 +40,7 @@ Future<void> toggleWithUndo(
       SnackBar(
         content: Text(wasDone ? 'Task reopened' : 'Task completed'),
         duration: const Duration(seconds: 5),
+        persist: false,
         action: SnackBarAction(
           label: 'Undo',
           onPressed: () {
