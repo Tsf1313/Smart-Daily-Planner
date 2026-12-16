@@ -1,3 +1,6 @@
+import '../../../alerts/planner_reminders.dart' show malaysiaNow;
+import '../widgets/completion_feedback.dart';
+
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -22,7 +25,7 @@ class TaskDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = this.store ?? TaskStore.instance;
-    final targetDate = occurrenceDate ?? DateTime.now();
+    final targetDate = occurrenceDate ?? malaysiaNow();
 
     return ListenableBuilder(
       listenable: store,
@@ -84,15 +87,13 @@ class TaskDetailScreen extends StatelessWidget {
                   child: ElevatedButton.icon(
                     onPressed: store.savingChecklist
                         ? null
-                        : () {
-                            if (currentTask.id != null) {
-                              store.toggleComplete(
-                                currentTask.id!,
-                                date: targetDate,
-                              );
-                            }
-                            Navigator.pop(context);
-                          },
+                        : () => toggleWithUndo(
+                            context,
+                            store,
+                            currentTask,
+                            targetDate,
+                            closeDetails: true,
+                          ),
                     icon: Icon(
                       isDone ? Icons.replay : Icons.check_circle_outline,
                     ),
@@ -166,7 +167,12 @@ class TaskDetailScreen extends StatelessWidget {
                               borderRadius: BorderRadius.circular(20),
                             ),
                             child: Text(
-                              isDone ? '✓ Completed' : 'Pending',
+                              isDone
+                                  ? '✓ Completed'
+                                  : currentTask.isDeadline &&
+                                        currentTask.overdueAt(malaysiaNow())
+                                  ? 'Overdue'
+                                  : 'Pending',
                               style: TextStyle(
                                 color: isDone
                                     ? AppColors.success
@@ -205,6 +211,15 @@ class TaskDetailScreen extends StatelessWidget {
 
                 _buildInfoGrid(currentTask),
 
+                if (currentTask.dueTime != null) ...[
+                  const SizedBox(height: 12),
+                  _buildInfoTile(
+                    Icons.schedule,
+                    'Due time',
+                    '${currentTask.dueTime!.format()} MYT',
+                    AppColors.primary,
+                  ),
+                ],
                 if (currentTask.isRoutine) ...[
                   const SizedBox(height: 12),
                   _buildInfoTile(

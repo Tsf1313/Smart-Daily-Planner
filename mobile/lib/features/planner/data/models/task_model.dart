@@ -61,6 +61,14 @@ class Task {
   final String? facilityId;
   final DateTime
   dueDate; // For deadline: due date only; for routine: start date
+  final TimeOfDay? dueTime;
+  DateTime get deadlineAt => DateTime(
+    dueDate.year,
+    dueDate.month,
+    dueDate.day,
+    dueTime?.hour ?? 23,
+    dueTime?.minute ?? 59,
+  );
   final TimeOfDay? startTime; // Routine start time
   final TimeOfDay? endTime; // Routine end time
   final String? repeatRule; // 'never', 'daily', 'weekdays' (weekly)
@@ -90,6 +98,7 @@ class Task {
     required this.dueDate,
     this.repeatUntil,
     this.facilityId,
+    this.dueTime,
     this.startTime,
     this.endTime,
     this.repeatRule,
@@ -128,6 +137,7 @@ class Task {
         ? today
         : DateTime(dueDate.year, dueDate.month, dueDate.day);
     if (date != today) return date.isBefore(today);
+    if (isDeadline) return dueTime != null && now.isAfter(deadlineAt);
     final end = endTime;
     return isRoutine &&
         end != null &&
@@ -169,6 +179,8 @@ class Task {
     String? category,
     String? priority,
     DateTime? dueDate,
+    TimeOfDay? dueTime,
+    bool clearDueTime = false,
     TimeOfDay? startTime,
     TimeOfDay? endTime,
     String? repeatRule,
@@ -198,6 +210,7 @@ class Task {
       dueDate: dueDate ?? this.dueDate,
       repeatUntil: repeatUntil,
       facilityId: facilityId,
+      dueTime: clearDueTime ? null : dueTime ?? this.dueTime,
       startTime: startTime ?? this.startTime,
       endTime: endTime ?? this.endTime,
       repeatRule: repeatRule ?? this.repeatRule,

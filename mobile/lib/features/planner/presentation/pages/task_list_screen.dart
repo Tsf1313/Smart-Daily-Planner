@@ -1,3 +1,6 @@
+import '../../../alerts/planner_reminders.dart' show malaysiaNow;
+import '../widgets/completion_feedback.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/app_theme.dart';
@@ -57,7 +60,7 @@ class _TaskListScreenState extends State<TaskListScreen> {
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) {
-        final now = DateTime.now();
+        final now = malaysiaNow();
         final lists = {
           for (final filter in ['all', 'pending', 'done', 'overdue'])
             filter: _filterTasks(store.tasks, filter, now),
@@ -144,8 +147,12 @@ class _TaskListScreenState extends State<TaskListScreen> {
                                     task.id == null ||
                                     !task.canCompleteOn(now)
                                 ? null
-                                : () =>
-                                      store.toggleComplete(task.id!, date: now),
+                                : () => toggleWithUndo(
+                                    this.context,
+                                    store,
+                                    task,
+                                    now,
+                                  ),
                             onOpen: () => Navigator.push(
                               context,
                               MaterialPageRoute(

@@ -1,3 +1,5 @@
+import '../../../alerts/planner_reminders.dart' show malaysiaNow;
+
 import 'package:flutter/foundation.dart';
 
 import '../models/task_model.dart';
@@ -31,9 +33,9 @@ class TaskStore extends ChangeNotifier {
       category: 'Assignment',
       priority: 'high',
       dueDate: DateTime(
-        DateTime.now().year,
-        DateTime.now().month,
-        DateTime.now().day,
+        malaysiaNow().year,
+        malaysiaNow().month,
+        malaysiaNow().day,
       ),
       isCompleted: false,
       reminderEnabled: true,
@@ -48,9 +50,9 @@ class TaskStore extends ChangeNotifier {
       category: 'Personal',
       priority: 'medium',
       dueDate: DateTime(
-        DateTime.now().year,
-        DateTime.now().month,
-        DateTime.now().day,
+        malaysiaNow().year,
+        malaysiaNow().month,
+        malaysiaNow().day,
       ),
       isCompleted: false,
       reminderEnabled: true,
@@ -65,15 +67,15 @@ class TaskStore extends ChangeNotifier {
       category: 'Study',
       priority: 'medium',
       dueDate: DateTime(
-        DateTime.now().year,
-        DateTime.now().month,
-        DateTime.now().day,
+        malaysiaNow().year,
+        malaysiaNow().month,
+        malaysiaNow().day,
       ),
       startTime: const TimeOfDay(hour: 9, minute: 0),
       endTime: const TimeOfDay(hour: 11, minute: 0),
       repeatRule: 'weekdays',
       weekdays: const [1, 3, 5],
-      completedDates: {Task.dateKey(DateTime.now())},
+      completedDates: {Task.dateKey(malaysiaNow())},
       reminderEnabled: true,
       reminderMinutes: 15,
       locationName: 'Chancellor Hall',
@@ -86,9 +88,9 @@ class TaskStore extends ChangeNotifier {
       category: 'Study',
       priority: 'low',
       dueDate: DateTime(
-        DateTime.now().year,
-        DateTime.now().month,
-        DateTime.now().day,
+        malaysiaNow().year,
+        malaysiaNow().month,
+        malaysiaNow().day,
       ).add(const Duration(days: 2)),
       isCompleted: false,
       reminderEnabled: false,
@@ -101,9 +103,9 @@ class TaskStore extends ChangeNotifier {
       category: 'Assignment',
       priority: 'high',
       dueDate: DateTime(
-        DateTime.now().year,
-        DateTime.now().month,
-        DateTime.now().day,
+        malaysiaNow().year,
+        malaysiaNow().month,
+        malaysiaNow().day,
       ).subtract(const Duration(days: 1)),
       isCompleted: false,
       reminderEnabled: true,
@@ -115,13 +117,12 @@ class TaskStore extends ChangeNotifier {
 
   int get totalCount => tasks.length;
   int get completedCount =>
-      tasks.where((t) => t.isCompletedOn(DateTime.now())).length;
+      tasks.where((t) => t.isCompletedOn(malaysiaNow())).length;
   int get pendingCount => tasks.where((t) {
-    final now = DateTime.now();
+    final now = malaysiaNow();
     return t.canCompleteOn(now) && !t.isCompletedOn(now) && !t.overdueAt(now);
   }).length;
-  int get overdueCount =>
-      tasks.where((t) => t.overdueAt(DateTime.now())).length;
+  int get overdueCount => tasks.where((t) => t.overdueAt(malaysiaNow())).length;
 
   void addTask(Task task) {
     _tasks.insert(0, task);
@@ -155,10 +156,11 @@ class TaskStore extends ChangeNotifier {
     );
   }
 
-  void toggleComplete(String id, {DateTime? date}) {
+  Future<void> toggleComplete(String id, {DateTime? date}) async {
+    if (offlineMode) return;
     final index = _tasks.indexWhere((t) => t.id == id);
     if (index != -1) {
-      _tasks[index] = _tasks[index].toggleCompletedOn(date ?? DateTime.now());
+      _tasks[index] = _tasks[index].toggleCompletedOn(date ?? malaysiaNow());
       notifyListeners();
     }
   }

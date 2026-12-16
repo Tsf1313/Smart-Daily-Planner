@@ -45,3 +45,14 @@ Back up the planner database, run `npm run migrate` and `npm run db:check` in ba
 - POST entries accepts a subtasks array of objects with title. PATCH returns a conflict (409) for stale checklistVersion. Send the current version and complete ordered list with IDs for retained items. Omit subtasks to leave the checklist unchanged.
 - PUT entries/{entryId}/subtasks/{itemId}/completion takes isCompleted and, for routines, date in YYYY-MM-DD. The template is shared across the routine. Checks belong to individual dates. Parent completion is independent.
 - Test a deadline with three items, check two and expect 67%. Rename one and restart. Verify a daily routine shows separate counts on adjacent dates in Calendar. Disconnect after refreshing and check the cached list is read-only.
+
+## Phase 5D acceptance checks
+
+Run `npm run migrate` and `npm run db:check` in backend before starting the updated API. Migration 006 adds entries.due_time and the saved_locations table.
+
+1. Create a deadline at 15:00 Malaysia time with a 30-minute reminder. Verify 14:30 in Alerts and check that unfinished work becomes overdue after 15:00. Clear the time and verify reminders use 23:59 again. A 00:05 deadline with a 15-minute reminder should alert at 23:50 the previous day.
+2. Select Monday, Wednesday and Friday for a weekly routine and verify the dates and reminders through the inclusive repeat end date.
+3. From Attach Location, use Pin on map, name the pin and tap the bookmark. Tap Confirm Location. Open Saved locations from a second task and select it without GPS. Verify another account cannot access the bookmark. Removing it leaves existing task locations intact.
+4. Complete a task from Home, Tasks or Task Details. Tap Undo within five seconds and refresh. Verify the same task or routine date returns to its previous state.
+
+The API accepts dueTime as HH:mm in Malaysia time alongside dueDate. Passing null clears it. Omitting it on PATCH preserves the previous value. The existing due_at date representation is unchanged. GET and POST /api/v1/saved-locations list and save private copies of names and coordinates. Saving the same coordinates again updates the name. DELETE /api/v1/saved-locations/{id} removes an owned bookmark. The saved locations list requires a connection.

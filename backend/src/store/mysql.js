@@ -11,7 +11,7 @@ const entryColumns = `
   location_name AS locationName, latitude, longitude, photo_id AS photoId,
   DATE_FORMAT(completed_at, '%Y-%m-%dT%H:%i:%s.%fZ') AS completedAt,
   DATE_FORMAT(due_at, '%Y-%m-%dT%H:%i:%s.000Z') AS dueAt,
-  DATE_FORMAT(due_at, '%Y-%m-%d') AS dueDate, is_completed AS isCompleted,
+  TIME_FORMAT(due_time, '%H:%i') AS dueTime, DATE_FORMAT(due_at, '%Y-%m-%d') AS dueDate, is_completed AS isCompleted,
   DATE_FORMAT(start_date, '%Y-%m-%d') AS startDate,
   TIME_FORMAT(start_time, '%H:%i') AS startTime,
   TIME_FORMAT(end_time, '%H:%i') AS endTime,
@@ -62,6 +62,7 @@ function mapEntry(row) {
   if (row.kind === "deadline") {
     entry.dueAt = row.dueAt;
     entry.dueDate = row.dueDate;
+    entry.dueTime = row.dueTime;
     entry.isCompleted = Boolean(row.isCompleted);
     entry.completedAt = row.completedAt;
   } else {
@@ -152,6 +153,7 @@ class MysqlStore {
        FROM (
          SELECT is_completed AS done FROM entries WHERE kind='deadline'
            AND DATE(due_at)=DATE(UTC_TIMESTAMP()+INTERVAL 8 HOUR)
+           AND (is_completed OR due_time IS NULL OR due_time >= TIME(UTC_TIMESTAMP()+INTERVAL 8 HOUR))
          UNION ALL
          SELECT is_completed FROM routine_occurrences
          WHERE occurrence_date=DATE(UTC_TIMESTAMP()+INTERVAL 8 HOUR)
@@ -198,8 +200,8 @@ class MysqlStore {
       `INSERT INTO entries (
         id, owner_id, kind, title, category, priority, description, time_zone, reminder_minutes,
         location_facility_id, location_name, latitude, longitude, photo_id,
-        due_at, is_completed, start_date, start_time, end_time, repeat_type, weekdays, repeat_until, subtasks
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        due_at, is_completed, start_date, start_time, end_time, repeat_type, weekdays, repeat_until, subtasks, due_time
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id, ownerId, value.kind, value.title, value.category ?? "Study", value.priority ?? "medium", value.description || null,
         value.timeZone || "Asia/Kuala_Lumpur", value.reminderMinutes ?? null,
@@ -207,7 +209,7 @@ class MysqlStore {
         location?.longitude ?? null, value.photoId ?? null, dueAt,
         value.kind === "deadline" ? false : null, value.startDate || null,
         value.startTime || null, value.endTime || null, value.repeat || null,
-        value.weekdays ? JSON.stringify(value.weekdays) : null, value.repeatUntil || null, JSON.stringify(value.subtasks ?? []),
+        value.weekdays ? JSON.stringify(value.weekdays) : null, value.repeatUntil || null, JSON.stringify(value.subtasks ?? []), value.dueTime ?? null,
       ],
     );
     const entry = await this.getEntry(ownerId, id);
@@ -297,6 +299,7 @@ class MysqlStore {
       reminderMinutes: "reminder_minutes",
       photoId: "photo_id",
       dueAt: "due_at",
+      dueTime: "due_time",
       startDate: "start_date",
       startTime: "start_time",
       endTime: "end_time",
@@ -434,6 +437,25 @@ class MysqlStore {
       [id, ownerId],
     );
     return rows.length ? { ...rows[0], isCompleted: Boolean(rows[0].isCompleted) } : null;
+  }
+
+  async savedLocations(owner) {
+    const [rows] = await this.pool.execute(
+      "SELECT id, name, latitude, longitude FROM saved_locations WHERE owner_id = ? ORDER BY name, id", [owner]);
+    return rows.map(row => ({ ...row, latitude: Number(row.latitude), longitude: Number(row.longitude) }));
+  }
+
+  async saveLocation(owner, pin) {
+    await this.pool.execute(
+      `INSERT INTO saved_locations (id, owner_id, name, latitude, longitude)
+       VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE name = ?`,
+      [randomUUID(), owner, pin.name, pin.latitude, pin.longitude, pin.name]);
+  }
+
+  async removeLocation(owner, id) {
+    const [result] = await this.pool.execute(
+      "DELETE FROM saved_locations WHERE owner_id = ? AND id = ?", [owner, id]);
+    return result.affectedRows > 0;
   }
 
   async listFacilities(query) {

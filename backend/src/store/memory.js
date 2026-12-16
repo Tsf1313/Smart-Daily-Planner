@@ -21,6 +21,7 @@ function malaysiaToday() {
 class MemoryStore {
   constructor() {
     this.profiles = new Map();
+    this.pins = new Map();
     this.entries = new Map();
     this.occurrences = new Map();
     this.settings = new Map();
@@ -66,7 +67,8 @@ class MemoryStore {
     const deadlines = entries.filter(e => e.kind === "deadline");
     const day = malaysiaToday();
     const scheduled = [
-      ...deadlines.filter(e => e.dueAt.slice(0, 10) === day),
+      ...deadlines.filter(e => e.dueAt.slice(0, 10) === day &&
+        (e.isCompleted || !e.dueTime || Date.parse(malaysiaIso(day, e.dueTime)) >= Date.now())),
       ...[...this.occurrences.values()].filter(o => o.date === day && (o.isCompleted || Date.parse(o.endAt) >= Date.now())),
     ];
     const completed = scheduled.filter(e => e.isCompleted).length;
@@ -270,6 +272,23 @@ class MemoryStore {
     const a = Math.sin(dLat / 2) ** 2 +
       Math.cos(toRadians(latitude)) * Math.cos(toRadians(facility.latitude)) * Math.sin(dLon / 2) ** 2;
     return radius * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  async savedLocations(owner) {
+    return [...(this.pins.get(owner)?.values() ?? [])].sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async saveLocation(owner, pin) {
+    const pins = this.pins.get(owner) ?? new Map();
+    const old = [...pins.values()].find(p => p.latitude.toFixed(6) === pin.latitude.toFixed(6) &&
+      p.longitude.toFixed(6) === pin.longitude.toFixed(6));
+    const id = old?.id ?? randomUUID();
+    pins.set(id, { id, ...pin });
+    this.pins.set(owner, pins);
+  }
+
+  async removeLocation(owner, id) {
+    return this.pins.get(owner)?.delete(id) ?? false;
   }
 
   async listFacilities(query) {

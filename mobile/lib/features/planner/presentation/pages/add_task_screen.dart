@@ -1,3 +1,6 @@
+import '../../../locations/presentation/pages/saved_locations_page.dart';
+import '../../../alerts/planner_reminders.dart' show malaysiaNow;
+
 import 'dart:io';
 
 import '../../../locations/presentation/pages/map_pin_page.dart';
@@ -30,7 +33,8 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
   String _entryType = 'deadline';
   String _selectedCategory = 'Study';
   String _selectedPriority = 'medium';
-  DateTime _selectedDate = DateTime.now();
+  DateTime _selectedDate = malaysiaNow();
+  TimeOfDay? _dueTime;
   TimeOfDay _startTime = const TimeOfDay(hour: 9, minute: 0);
   TimeOfDay _endTime = const TimeOfDay(hour: 11, minute: 0);
 
@@ -83,6 +87,8 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
         existing.dueDate.day,
       );
 
+      final due = existing.dueTime;
+      if (due != null) _dueTime = TimeOfDay(hour: due.hour, minute: due.minute);
       if (existing.startTime != null) {
         _startTime = TimeOfDay(
           hour: existing.startTime!.hour,
@@ -282,6 +288,43 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
               ] else ...[
                 _buildSectionLabel('DUE DATE'),
                 _buildDatePicker(),
+                const SizedBox(height: 10),
+                Material(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(14),
+                  child: ListTile(
+                    leading: const Icon(
+                      Icons.schedule,
+                      color: AppColors.primary,
+                    ),
+                    title: Text(
+                      _dueTime == null
+                          ? 'Add due time (optional)'
+                          : 'Due at ${_dueTime!.format(context)} MYT',
+                    ),
+                    subtitle: _dueTime == null
+                        ? const Text('Reminders use 11:59 PM MYT by default')
+                        : null,
+                    trailing: _dueTime == null
+                        ? null
+                        : IconButton(
+                            tooltip: 'Clear due time',
+                            icon: const Icon(Icons.close),
+                            onPressed: () => setState(() => _dueTime = null),
+                          ),
+                    onTap: () async {
+                      final picked = await showTimePicker(
+                        context: context,
+                        helpText: 'Due time (MYT)',
+                        initialTime:
+                            _dueTime ?? const TimeOfDay(hour: 15, minute: 0),
+                      );
+                      if (mounted && picked != null) {
+                        setState(() => _dueTime = picked);
+                      }
+                    },
+                  ),
+                ),
               ],
               const SizedBox(height: 18),
 
@@ -847,8 +890,8 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
   Future<void> _pickDate({bool end = false}) async {
     final start = DateUtils.dateOnly(_selectedDate);
     final initial = end ? (_repeatUntil ?? start) : start;
-    final first = DateTime.now().subtract(const Duration(days: 365));
-    final last = DateTime.now().add(const Duration(days: 365 * 2));
+    final first = malaysiaNow().subtract(const Duration(days: 365));
+    final last = malaysiaNow().add(const Duration(days: 365 * 2));
     final picked = await showDatePicker(
       context: context,
       helpText: end ? 'Repeat until (inclusive)' : null,
@@ -905,7 +948,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
   Future<void> _pickLocation() async {
     final store = widget.store;
     if (store is LivePlanner) {
-      final nearby = await showModalBottomSheet<bool>(
+      final source = await showModalBottomSheet<String>(
         context: context,
         builder: (ctx) => SafeArea(
           child: Column(
@@ -915,30 +958,38 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                 leading: const Icon(Icons.add_location_alt_outlined),
                 title: const Text('Pin on map'),
                 subtitle: const Text('Choose a place without using GPS'),
-                onTap: () => Navigator.pop(ctx, false),
+                onTap: () => Navigator.pop(ctx, 'map'),
               ),
               ListTile(
                 leading: const Icon(Icons.my_location),
                 title: const Text('Nearby facilities'),
                 subtitle: const Text('Search within 5 km using GPS'),
-                onTap: () => Navigator.pop(ctx, true),
+                onTap: () => Navigator.pop(ctx, 'gps'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.bookmark_border),
+                title: const Text('Saved locations'),
+                subtitle: const Text('Use a favourite without GPS'),
+                onTap: () => Navigator.pop(ctx, 'saved'),
               ),
             ],
           ),
         ),
       );
-      if (!mounted || nearby == null) return;
+      if (!mounted || source == null) return;
       final pin = await Navigator.push<MapPin>(
         context,
         MaterialPageRoute(
-          builder: (_) => MapPinPage(
-            api: store.api,
-            locateOnOpen: nearby,
-            latitude: _latitude,
-            longitude: _longitude,
-            initialName: _locationName,
-            initialId: _facilityId,
-          ),
+          builder: (_) => source == 'saved'
+              ? SavedLocationsPage(api: store.api)
+              : MapPinPage(
+                  api: store.api,
+                  locateOnOpen: source == 'gps',
+                  latitude: _latitude,
+                  longitude: _longitude,
+                  initialName: _locationName,
+                  initialId: _facilityId,
+                ),
         ),
       );
       if (mounted && pin != null) {
@@ -1111,6 +1162,9 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
         category: _selectedCategory,
         priority: _selectedPriority,
         dueDate: dateOnly,
+        dueTime: isRoutine || _dueTime == null
+            ? null
+            : model.TimeOfDay(hour: _dueTime!.hour, minute: _dueTime!.minute),
         startTime: isRoutine
             ? model.TimeOfDay(hour: _startTime.hour, minute: _startTime.minute)
             : null,

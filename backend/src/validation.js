@@ -103,6 +103,13 @@ function validateEntry(body, mode) {
     } else if (mode === "create") details.dueAt = "dueAt is required.";
   }
 
+  if (body.dueTime !== undefined) {
+    if (body.kind === "routine" || (body.dueTime !== null &&
+        (!isString(body.dueTime) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(body.dueTime)))) {
+      details.dueTime = "Use HH:mm or null for deadline time.";
+    } else value.dueTime = body.dueTime;
+  }
+
   const routineFields = ["startDate", "startTime", "endTime", "repeat", "weekdays", "repeatUntil"];
   if (body.kind === "routine" || (mode === "patch" && routineFields.some((field) => body[field] !== undefined))) {
     if (mode === "create") {

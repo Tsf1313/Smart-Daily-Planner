@@ -41,8 +41,16 @@ class PlannerTaskCard extends StatelessWidget {
           };
     final date = MaterialLocalizations.of(context)
         .formatMediumDate(task.dueDate);
+    final dueLabel = done
+        ? 'Due $date'
+        : task.occursOn(now) && task.overdueAt(now)
+        ? 'Overdue today'
+        : deadlineLabel(task.dueDate, now, date);
     final time = task.isDeadline
-        ? (done ? 'Due $date' : deadlineLabel(task.dueDate, now, date))
+        ? [
+            dueLabel,
+            if (task.dueTime != null) task.dueTime!.formatShort(),
+          ].join(' · ')
         : [
             if (occurrence == null && !task.occursOn(now))
               task.isRepeatingRoutine

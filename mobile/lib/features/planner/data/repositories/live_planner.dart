@@ -48,6 +48,7 @@ Task decodeTask(PlannerRow r, String? photo) {
     category: r['category'] ?? 'Study',
     priority: r['priority'] ?? 'medium',
     dueDate: DateTime.parse(date),
+    dueTime: !routine && r['dueTime'] != null ? clock(r['dueTime']) : null,
     startTime: routine ? clock(r['startTime']) : null,
     endTime: routine ? clock(r['endTime']) : null,
     repeatRule: routine
@@ -97,9 +98,10 @@ PlannerRow encodeTask(Task task) {
             'latitude': task.latitude,
             'longitude': task.longitude,
           },
-    if (task.isDeadline)
-      'dueDate': Task.dateKey(task.dueDate)
-    else ...{
+    if (task.isDeadline) ...{
+      'dueDate': Task.dateKey(task.dueDate),
+      'dueTime': task.dueTime == null ? null : clock(task.dueTime!),
+    } else ...{
       'startDate': Task.dateKey(task.dueDate),
       'startTime': clock(task.startTime!),
       'endTime': clock(task.endTime!),
@@ -540,7 +542,7 @@ class LivePlanner extends TaskStore {
   }
 
   @override
-  bool get savingChecklist => busy;
+  bool get savingChecklist => busy || closed;
 
   @override
   void toggleSubtask(Task task, Subtask item, DateTime day) {
@@ -556,13 +558,14 @@ class LivePlanner extends TaskStore {
   }
 
   @override
-  void toggleComplete(String id, {DateTime? date}) {
+  Future<void> toggleComplete(String id, {DateTime? date}) async {
+    if (closed || busy || offlineMode) return;
     final task = items.firstWhere((t) => t.id == id);
     final day = task.isRoutine && !task.isRepeatingRoutine
         ? task.dueDate
-        : date ?? DateTime.now();
+        : date ?? malaysiaNow();
     if (!task.canCompleteOn(day)) return;
-    _run(() async {
+    await _run(() async {
       var target = 'entries/$id';
       if (task.isRoutine) {
         final key = Task.dateKey(day);

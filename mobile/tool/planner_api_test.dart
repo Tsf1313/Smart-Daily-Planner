@@ -58,6 +58,7 @@ void main() {
       final task = Task(
         photoPath: original.path,
         title: 'Report',
+        dueTime: const TimeOfDay(hour: 15, minute: 5),
         subtasks: const [Subtask('Draft')],
         locationName: 'Library pin',
         latitude: 2.32,
@@ -90,6 +91,7 @@ void main() {
       );
       await second.refresh();
       expect(second.tasks.single.subtasks.single.isCompleted, isTrue);
+      expect(second.tasks.single.dueTime?.format(), '03:05 PM');
       expect(second.defaultReminderMinutes, 30);
       expect(second.weekStartsMonday, isFalse);
       expect(second.dismissedAlerts, contains(key));
@@ -104,9 +106,12 @@ void main() {
       await original.delete();
       final copy = File(store.tasks.single.photoPath!);
       expect(await copy.readAsBytes(), bytes);
-      store.updateTask(store.tasks.single.copyWith(title: 'Changed'));
+      store.updateTask(
+        store.tasks.single.copyWith(title: 'Changed', clearDueTime: true),
+      );
       await settle();
       expect(store.tasks.single.title, 'Changed');
+      expect(store.tasks.single.dueTime, isNull);
       expect(await File(store.tasks.single.photoPath!).readAsBytes(), bytes);
       expect(store.tasks.single.locationName, 'Library pin');
       expect(store.tasks.single.facilityId, isNull);

@@ -38,6 +38,32 @@ class _MapPinPageState extends State<MapPinPage> {
   final name = PlaceNameController();
   final client = http.Client();
   MapPin? selected;
+  bool saving = false;
+  (LatLng, String)? saved;
+
+  Future<void> savePlace(MapPin pin, String label) async {
+    setState(() => saving = true);
+    try {
+      await widget.api.request('POST', 'saved-locations', {
+        'name': label,
+        'latitude': pin.point.latitude,
+        'longitude': pin.point.longitude,
+      });
+      if (!mounted) return;
+      setState(() => saved = (pin.point, label));
+      if (selected == pin && name.text.trim() == label) {
+        status('Location saved to favourites.');
+      }
+    } on Exception {
+      if (mounted && selected == pin) {
+        FocusScope.of(context).unfocus();
+        status('Could not save this location. Tap the bookmark to retry.');
+      }
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
   LatLng? gps;
   double? accuracy;
   bool busy = false;
@@ -244,6 +270,31 @@ class _MapPinPageState extends State<MapPinPage> {
       appBar: AppBar(
         title: const Text('Select Location'),
         actions: [
+          ListenableBuilder(
+            listenable: name,
+            builder: (_, _) {
+              final label = name.text.trim();
+              final marked = pin != null && saved == (pin.point, label);
+              return IconButton(
+                tooltip: marked ? 'Location saved' : 'Save location',
+                onPressed:
+                    busy ||
+                        saving ||
+                        marked ||
+                        pin == null ||
+                        label.isEmpty ||
+                        label.length > 150
+                    ? null
+                    : () => savePlace(pin, label),
+                icon: saving
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Icon(marked ? Icons.bookmark : Icons.bookmark_border),
+              );
+            },
+          ),
           IconButton(
             tooltip: 'Use current location',
             onPressed: busy ? null : locate,
@@ -419,7 +470,10 @@ class _MapPinPageState extends State<MapPinPage> {
                         ListenableBuilder(
                           listenable: name,
                           builder: (_, _) => ElevatedButton(
-                            onPressed: pin == null || name.text.trim().isEmpty
+                            onPressed:
+                                saving ||
+                                    pin == null ||
+                                    name.text.trim().isEmpty
                                 ? null
                                 : () => Navigator.pop<MapPin>(context, (
                                     name: name.text.trim(),

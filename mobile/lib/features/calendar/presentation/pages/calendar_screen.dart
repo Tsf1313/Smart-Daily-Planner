@@ -1,3 +1,4 @@
+import '../../../alerts/planner_reminders.dart' show malaysiaNow;
 import '../../../planner/presentation/widgets/planner_task_card.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -48,7 +49,7 @@ class CalendarScreen extends StatefulWidget {
 class _CalendarScreenState extends State<CalendarScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
-  DateTime _selectedDate = DateTime.now();
+  DateTime _selectedDate = malaysiaNow();
   String _categoryFilter = 'All';
 
   @override
@@ -215,7 +216,7 @@ class _CalendarScreenState extends State<CalendarScreen>
 
   Widget _monthView(List<Task> tasks, TaskStore store) {
     final selected = _selectedDate;
-    final today = DateTime.now();
+    final today = malaysiaNow();
     final first = DateTime(selected.year, selected.month);
     final offset = first
         .difference(_startOfWeek(first, store.weekStartsMonday))
@@ -434,7 +435,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                 ),
               ),
               GestureDetector(
-                onTap: () => setState(() => _selectedDate = DateTime.now()),
+                onTap: () => setState(() => _selectedDate = malaysiaNow()),
                 child: Text(
                   _monthYearLabel(_selectedDate),
                   style: const TextStyle(
@@ -475,7 +476,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                   children: List.generate(7, (i) {
                     final day = startOfWeek.add(Duration(days: i));
                     final isSelected = _isSameDay(day, _selectedDate);
-                    final isToday = _isSameDay(day, DateTime.now());
+                    final isToday = _isSameDay(day, malaysiaNow());
                     final hasTask = tasks.any((t) => t.occursOn(day));
 
                     return Expanded(
@@ -670,7 +671,7 @@ class _CalendarScreenState extends State<CalendarScreen>
               ),
             ),
             Text(
-              'Due',
+              task.dueTime?.formatShort() ?? 'Due',
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
@@ -1030,7 +1031,10 @@ class _CalendarScreenState extends State<CalendarScreen>
                       title: Text(t.title),
                       subtitle: Text(
                         t.isDeadline
-                            ? t.category
+                            ? [
+                                t.category,
+                                if (t.dueTime != null) t.dueTime!.formatShort(),
+                              ].join(' · ')
                             : '${t.startTime?.format()} – ${t.endTime?.format()}',
                       ),
                       onTap: () => Navigator.pop(ctx, t),

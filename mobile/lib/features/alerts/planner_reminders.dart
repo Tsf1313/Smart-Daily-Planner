@@ -39,12 +39,13 @@ List<Reminder> upcomingReminders(List<Task> tasks, DateTime now) {
     for (int i = 0; i <= 30; i++) {
       final day = DateTime(now.year, now.month, now.day + i);
       if (!t.occursOn(day) || t.isCompletedOn(day)) continue;
+      final time = t.isDeadline ? t.dueTime : t.startTime;
       final at = DateTime(
         day.year,
         day.month,
         day.day,
-        t.startTime?.hour ?? 23,
-        t.startTime?.minute ?? 59,
+        time?.hour ?? 23,
+        time?.minute ?? 59,
       ).subtract(Duration(minutes: minutes));
       if (at.isAfter(now) && seen.add((t.id ?? t, at))) {
         result.add((at: at, task: t));

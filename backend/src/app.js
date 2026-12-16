@@ -3,7 +3,7 @@ const express = require("express");
 const multer = require("multer");
 const { MemoryStore } = require("./store/memory");
 const { createFirebaseVerifier } = require("./auth");
-const { validateEntry, validateFacilitySearch, validatePaging } = require("./validation");
+const { validateLocation, validateEntry, validateFacilitySearch, validatePaging } = require("./validation");
 const { mountDeadlines, fail } = require("./deadlines");
 
 function errorResponse(response, status, code, message, details) {
@@ -192,6 +192,9 @@ function createApp(options = {}) {
     }
     const existing = await store.getEntry(request.profile.id, request.params.id);
     if (!existing) return errorResponse(response, 404, "NOT_FOUND", "Entry not found.");
+    if (existing.kind !== "deadline" && validation.value.dueTime !== undefined) {
+      return errorResponse(response, 400, "VALIDATION_ERROR", "Only deadlines have a due time.");
+    }
     if (validation.value.kind && validation.value.kind !== existing.kind) {
       return errorResponse(response, 400, "VALIDATION_ERROR", "Please check the submitted fields.", {
         kind: "Kind cannot change after creation.",
@@ -269,6 +272,25 @@ function createApp(options = {}) {
     const occurrence = await store.setOccurrenceCompletion(request.profile.id, request.params.id, request.body.isCompleted);
     if (!occurrence) return errorResponse(response, 404, "NOT_FOUND", "Occurrence not found.");
     response.json({ data: occurrence });
+  });
+
+  app.get("/api/v1/saved-locations", async (req, res) => {
+    res.json({ data: { items: await store.savedLocations(req.profile.id) } });
+  });
+
+  app.post("/api/v1/saved-locations", async (req, res) => {
+    const { value } = validateLocation(req.body);
+    if (!value) return errorResponse(res, 400, "VALIDATION_ERROR", "Check the place name and coordinates.");
+    const { name, latitude, longitude } = value;
+    await store.saveLocation(req.profile.id, { name, latitude, longitude });
+    res.json({ data: { saved: true } });
+  });
+
+  app.delete("/api/v1/saved-locations/:id", async (req, res) => {
+    if (!await store.removeLocation(req.profile.id, req.params.id)) {
+      return errorResponse(res, 404, "NOT_FOUND", "Saved location not found.");
+    }
+    res.json({ data: { removed: true } });
   });
 
   app.get("/api/v1/facilities", async (request, response) => {

@@ -1,3 +1,5 @@
+import '../widgets/completion_feedback.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/app_theme.dart';
@@ -43,7 +45,7 @@ class DashboardScreen extends StatelessWidget {
           ),
           onToggle: upcoming || state.readOnly || task.id == null
               ? null
-              : () => vm.toggle(task, state.now),
+              : () => toggleWithUndo(context, repository, task, state.now),
         );
         const heading = TextStyle(
           fontSize: 16,

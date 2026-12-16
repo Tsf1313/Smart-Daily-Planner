@@ -1,3 +1,5 @@
+import '../../../alerts/planner_reminders.dart' show malaysiaNow;
+
 import 'package:flutter/foundation.dart';
 
 import '../../../planner/data/models/task_model.dart';
@@ -31,7 +33,7 @@ class DashboardViewModel implements Listenable {
   final TaskStore _repository;
   final DateTime Function() _clock;
   DashboardViewModel(this._repository, {DateTime Function()? clock})
-    : _clock = clock ?? DateTime.now;
+    : _clock = clock ?? malaysiaNow;
 
   @override
   void addListener(VoidCallback listener) => _repository.addListener(listener);
@@ -56,7 +58,7 @@ class DashboardViewModel implements Listenable {
         upcoming.add(task);
       }
     }
-    upcoming.sort((a, b) => a.dueDate.compareTo(b.dueDate));
+    upcoming.sort((a, b) => a.deadlineAt.compareTo(b.deadlineAt));
     return DashboardState._(
       now,
       List.unmodifiable(today),

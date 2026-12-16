@@ -74,10 +74,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       if (t.overdueAt(now)) {
         add(
           t,
-          t.dueDate,
+          t.dueTime == null ? t.dueDate : t.deadlineAt,
           'Overdue',
           'Overdue Task',
-          t.dueDate.toString().substring(0, 10),
+          [
+            Task.dateKey(t.dueDate),
+            if (t.dueTime != null) t.dueTime!.formatShort(),
+          ].join(' · '),
           Icons.error_outline,
           AppColors.error,
         );
@@ -85,10 +88,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           t.occursOn(DateTime(now.year, now.month, now.day + 1))) {
         add(
           t,
-          t.dueDate,
+          t.dueTime == null ? t.dueDate : t.deadlineAt,
           'Deadline',
           'Upcoming Deadline',
-          t.occursOn(now) ? 'Today' : 'Tomorrow',
+          [
+            t.occursOn(now) ? 'Today' : 'Tomorrow',
+            if (t.dueTime != null) t.dueTime!.formatShort(),
+          ].join(' · '),
           Icons.event_outlined,
           AppColors.secondary,
         );

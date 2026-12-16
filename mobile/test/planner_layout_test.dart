@@ -170,9 +170,14 @@ void main() {
       tester,
       MapPinPage(
         api: PlannerClient(
-          Uri.parse('https://example.org'),
-          client,
-          () async => null,
+          Uri.parse('https://example.org/api/v1/'),
+          MockClient((request) async {
+            expect(request.method, 'POST');
+            expect(request.url.path, '/api/v1/saved-locations');
+            expect(jsonDecode(request.body)['name'], 'Science Library');
+            return http.Response('{"data":{"saved":true}}', 200);
+          }),
+          () async => 'test',
         ),
         locateOnOpen: false,
         latitude: 2.31,
@@ -190,6 +195,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.element(find.byType(FlutterMap)), same(map));
     expect(find.text('Science Library'), findsOneWidget);
+    await tester.tap(find.byTooltip('Save location'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Location saved'), findsOneWidget);
     await tester.ensureVisible(find.text('Confirm Location'));
     await tester.pumpAndSettle();
     expect(find.text('Confirm Location').hitTestable(), findsOneWidget);
