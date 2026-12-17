@@ -87,16 +87,70 @@ List<Reminder> upcomingReminders(List<Task> tasks, DateTime now) {
 }
 
 class PlannerReminders {
+  static void Function()? onOpen;
+  static bool _pendingOpen = false;
+  static void _open(String? payload) {
+    if (payload != 'planner' && payload != 'planner-test') return;
+    final handler = onOpen;
+    if (handler == null) {
+      _pendingOpen = true;
+    } else {
+      handler();
+    }
+  }
+
+  static Future<void> listenForTaps() async {
+    if (!Platform.isAndroid) return;
+    await init();
+    if (_pendingOpen && onOpen != null) {
+      _pendingOpen = false;
+      onOpen!();
+    }
+  }
+
+  static Future<bool> testAndroidAlert() async {
+    await init();
+    final android = plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+    if (android == null) return false;
+    if (await android.areNotificationsEnabled() != true &&
+        await android.requestNotificationsPermission() != true) {
+      return false;
+    }
+    await plugin.show(
+      id: 3999,
+      title: 'SmartPlan test reminder',
+      body: 'Tap to open your Alerts page.',
+      payload: 'planner-test',
+      notificationDetails: const NotificationDetails(
+        android: AndroidNotificationDetails(
+          'planner_alerts',
+          'Planner reminders',
+          importance: Importance.high,
+          priority: Priority.high,
+        ),
+      ),
+    );
+    return true;
+  }
+
   static final plugin = FlutterLocalNotificationsPlugin();
   static Future<void>? _ready;
   static Future<void> init() => _ready ??= _init();
   static Future<void> _init() async {
     zones.initializeTimeZones();
     await plugin.initialize(
+      onDidReceiveNotificationResponse: (response) => _open(response.payload),
       settings: const InitializationSettings(
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
       ),
     );
+    final launch = await plugin.getNotificationAppLaunchDetails();
+    if (launch?.didNotificationLaunchApp == true) {
+      _open(launch?.notificationResponse?.payload);
+    }
   }
 
   static Future<void> _tail = Future.value();
