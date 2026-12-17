@@ -1,3 +1,4 @@
+import '../features/alerts/planner_reminders.dart';
 import '../core/widgets/planner_components.dart';
 import '../features/planner/data/models/task_model.dart' show Task;
 
@@ -36,6 +37,11 @@ class StudentShell extends StatefulWidget {
 
 class _StudentShellState extends State<StudentShell> {
   Timer? clock;
+  void _openAlerts() {
+    if (!mounted || widget.planner == null) return;
+    if (ModalRoute.of(context)?.isCurrent == true) select(PlannerTab.alerts);
+  }
+
   int taskListRevision = 0;
 
   Future<void> created(Task task) async {
@@ -68,6 +74,8 @@ class _StudentShellState extends State<StudentShell> {
     super.initState();
     widget.planner?.onCreated = created;
     if (widget.planner != null) {
+      PlannerReminders.onOpen = _openAlerts;
+      unawaited(PlannerReminders.listenForTaps().catchError((Object _) {}));
       clock = Timer.periodic(
         const Duration(minutes: 1),
         (_) => setState(() {}),
@@ -78,6 +86,7 @@ class _StudentShellState extends State<StudentShell> {
   @override
   void dispose() {
     widget.planner?.onCreated = null;
+    if (PlannerReminders.onOpen == _openAlerts) PlannerReminders.onOpen = null;
     clock?.cancel();
     super.dispose();
   }
