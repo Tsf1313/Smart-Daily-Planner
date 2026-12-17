@@ -997,6 +997,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
           _latitude = pin.point.latitude;
           _longitude = pin.point.longitude;
         });
+        _feedback('Location added successfully.');
       }
       return;
     }
@@ -1012,12 +1013,35 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
         _latitude = result.latitude;
         _longitude = result.longitude;
       });
+      _feedback('Location added successfully.');
     }
+  }
+
+  void _feedback(String message, {bool error = false}) {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 2),
+          content: Row(
+            children: [
+              Icon(
+                error ? Icons.error_outline : Icons.check_circle_outline,
+                color: Theme.of(context).colorScheme.onInverseSurface,
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: Text(message)),
+            ],
+          ),
+        ),
+      );
   }
 
   Future<void> _pickPhoto() async {
     final picker = ImagePicker();
-    showModalBottomSheet(
+    final source = await showModalBottomSheet<ImageSource>(
       context: context,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -1029,13 +1053,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
             ListTile(
               leading: const Icon(Icons.camera_alt, color: AppColors.primary),
               title: const Text('Take Photo'),
-              onTap: () async {
-                Navigator.pop(context);
-                final img = await picker.pickImage(source: ImageSource.camera);
-                if (mounted && img != null) {
-                  setState(() => _photoPath = img.path);
-                }
-              },
+              onTap: () => Navigator.pop(context, ImageSource.camera),
             ),
             ListTile(
               leading: const Icon(
@@ -1043,18 +1061,26 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                 color: AppColors.primary,
               ),
               title: const Text('Choose from Gallery'),
-              onTap: () async {
-                Navigator.pop(context);
-                final img = await picker.pickImage(source: ImageSource.gallery);
-                if (mounted && img != null) {
-                  setState(() => _photoPath = img.path);
-                }
-              },
+              onTap: () => Navigator.pop(context, ImageSource.gallery),
             ),
           ],
         ),
       ),
     );
+    if (!mounted || source == null) return;
+    try {
+      final img = await picker.pickImage(source: source);
+      if (!mounted || img == null) return;
+      setState(() => _photoPath = img.path);
+      _feedback('Photo attached successfully.');
+    } catch (_) {
+      if (mounted) {
+        _feedback(
+          'Could not attach photo. Check permissions and try again.',
+          error: true,
+        );
+      }
+    }
   }
 
   Future<void> _editSubtask(model.Subtask? item) async {
