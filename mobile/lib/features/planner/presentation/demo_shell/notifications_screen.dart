@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import '../../../../core/widgets/empty_state.dart';
 import '../../data/repositories/live_planner.dart';
 import '../../data/models/task_model.dart';
@@ -18,6 +20,33 @@ class NotificationsScreen extends StatefulWidget {
 }
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
+  bool _testing = false;
+  Future<void> _testNotifications(LivePlanner planner) async {
+    setState(() => _testing = true);
+    var message = 'Enable Task Reminders in App Preferences first.';
+    try {
+      if (planner.notificationsEnabled) {
+        if (await PlannerReminders.testAndroidAlert()) {
+          if (!mounted || planner.closed || !planner.notificationsEnabled) {
+            return;
+          }
+          await PlannerReminders.replace(planner.tasks);
+          message = 'Check the Android notification panel. If missing, enable Planner reminders in Android settings.';
+        } else {
+          message = 'Allow SmartPlan notifications in Android settings, then try again.';
+        }
+      }
+    } catch (_) {
+      message = 'Could not verify reminders. Check Android settings and retry.';
+    } finally {
+      if (mounted) setState(() => _testing = false);
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
   void mark(_NotifItem n) {
     n.isRead = true;
     if (n.id != null) widget.planner?.markAlerts([n.id!]);
@@ -207,6 +236,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         title: const Text('Notifications'),
         backgroundColor: AppColors.surface,
         actions: [
+          if (planner != null && Platform.isAndroid)
+            IconButton(
+              tooltip: 'Test Android notifications',
+              onPressed: _testing || planner.busy
+                  ? null
+                  : () => _testNotifications(planner),
+              icon: const Icon(Icons.notifications_active_outlined),
+            ),
           if (planner != null)
             IconButton(
               tooltip: 'Refresh',
