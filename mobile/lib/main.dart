@@ -1,3 +1,9 @@
+import 'dart:io';
+
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+
+import 'features/alerts/deadline_reminders.dart';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:path_provider/path_provider.dart';
@@ -99,6 +105,9 @@ class _StudentHomeState extends State<StudentHome> {
     transport,
     () => widget.user.getIdToken(),
   );
+  late final reminders = Platform.isAndroid
+      ? DeadlineReminders(widget.user.uid, FlutterLocalNotificationsPlugin())
+      : null;
   int page = 0;
 
   @override
@@ -113,8 +122,8 @@ class _StudentHomeState extends State<StudentHome> {
     body: IndexedStack(
       index: page,
       children: [
-        DashboardPage(api: api, cache: cache),
-        ProfilePage(user: widget.user),
+        DashboardPage(api: api, cache: cache, reminders: reminders),
+        ProfilePage(user: widget.user, reminders: reminders),
       ],
     ),
     bottomNavigationBar: NavigationBar(

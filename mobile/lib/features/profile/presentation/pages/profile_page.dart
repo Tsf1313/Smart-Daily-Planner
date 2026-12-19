@@ -1,8 +1,11 @@
+import '../../../alerts/deadline_reminders.dart';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ProfilePage extends StatefulWidget {
-  const ProfilePage({super.key, required this.user});
+  const ProfilePage({super.key, required this.user, this.reminders});
+  final DeadlineReminders? reminders;
   final User user;
   @override
   State<ProfilePage> createState() => _ProfilePageState();
@@ -31,6 +34,11 @@ class _ProfilePageState extends State<ProfilePage> {
     });
     try {
       if (signOut) {
+        try {
+          await widget.reminders?.restore([], authoritative: true);
+        } catch (_) {
+          debugPrint('Could not clear pending reminders.');
+        }
         await FirebaseAuth.instance.signOut();
       } else {
         await widget.user.updateDisplayName(displayName);
