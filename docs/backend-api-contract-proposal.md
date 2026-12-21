@@ -190,3 +190,17 @@ An admin cannot suspend or reactivate their own account.
 - `413` `UPLOAD_TOO_LARGE`
 - `415` `UNSUPPORTED_MEDIA_TYPE`
 - `500` `INTERNAL_ERROR`
+
+### Implemented administrator handover (migration 007)
+
+All paths below are relative to /api/v1. Use a Firebase bearer token. The server derives the acting identity and checks the stored account status on each request.
+
+| Method | Path | Caller and result |
+| --- | --- | --- |
+| GET | /admin/handover | Active Super Admin, own unexpired outgoing invitations |
+| POST | /admin/handover | Active Super Admin, JSON body with recipientId (users.id). Creates one 24-hour invitation |
+| DELETE | /admin/handover/:id | Original Super Admin cancels by invitation ID |
+| GET | /me/handover | Active account, own unexpired incoming invitations |
+| POST | /me/handover/:id/accept | Invited active student accepts by invitation ID |
+
+Both POST routes check Firebase auth_time within five minutes. A 409 means recent sign-in is required or the request is unavailable, conflicting or expired. A 400 signals malformed input or self-nomination. A 403 signals denied permissions or suspension. Action History labels map to INVITE_ADMIN, CANCEL_HANDOVER and TRANSFER_ADMIN.

@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { AcceptHandover } from './components/Handover.jsx'
+import { useEffect, useState } from 'react'
 import { initializeApp } from '@firebase/app'
 import { initializeAuth, inMemoryPersistence, signInWithEmailAndPassword, signOut } from '@firebase/auth'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
@@ -22,6 +23,17 @@ const auth = Object.values(config).every(Boolean)
 export default function App() {
   const [portal, setPortal] = useState(null)
   const [notice, setNotice] = useState('')
+
+  useEffect(() => {
+    if (!portal?.checkAccess) return
+    const check = () => portal.checkAccess().catch(() => {})
+    const timer = window.setInterval(check, 30000)
+    window.addEventListener('focus', check)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', check)
+    }
+  }, [portal])
 
   async function login(email, password) {
     setNotice('')
@@ -57,8 +69,13 @@ export default function App() {
       void signOut(auth)
     }
     session.logout = () => logout(false)
+    session.finish = () => {
+      logout(false)
+      setNotice('Transfer complete. Sign in again to open the admin portal.')
+    }
   }
 
+  if (portal?.incoming) return <AcceptHandover portal={portal} />
   if (!portal) return <LoginPage login={login} notice={notice} />
   return (
     <BrowserRouter>

@@ -2,6 +2,7 @@ const mysql = require("mysql2/promise");
 const { databaseOptions } = require("./database");
 
 const columns = {
+  admin_handovers: "admin_id recipient_id invitation_id expires_at",
   user_preferences: "user_id notifications_enabled default_reminder_minutes week_starts_monday updated_at",
   notification_history: "user_id entry_id notification_type scheduled_at is_read is_dismissed created_at",
   users: "id firebase_uid name email role status created_at updated_at",

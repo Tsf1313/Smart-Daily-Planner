@@ -20,6 +20,7 @@ function createFirebaseVerifier() {
     const decoded = await getAuth(app).verifyIdToken(token);
     return {
       firebaseUid: decoded.uid,
+      ...(Number.isInteger(decoded.auth_time) ? { authTime: decoded.auth_time } : {}),
       email: decoded.email || "",
       name: decoded.name || decoded.email || "Student",
     };

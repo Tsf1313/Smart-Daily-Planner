@@ -43,6 +43,10 @@ function createApp(options = {}) {
     }
     try {
       request.profile = await store.getOrCreateProfile(claims);
+      if (request.profile.firebaseUid !== claims.firebaseUid) {
+        return errorResponse(response, 401, "UNAUTHENTICATED", "Account identity mismatch.");
+      }
+      request.authTime = claims.authTime;
       if (request.profile.status === "suspended") {
         return errorResponse(response, 403, "ACCOUNT_SUSPENDED", "This account is suspended.");
       }
@@ -346,6 +350,8 @@ function createApp(options = {}) {
     }
     next();
   });
+
+  require("./handover").mountHandover(app, store);
 
   for (const section of ["", "/users", "/tasks"]) {
     app.get("/api/v1/admin/statistics" + section, async (_req, res) => {

@@ -118,3 +118,5 @@ Task totals count rows in entries, with each recurring definition counted once.
 Today's counts use deadlines due today and stored routine occurrences for today
 in Malaysia. Unfinished routines past their end time are excluded. Legacy
 planner_deadlines records are excluded from these aggregates.
+
+The backend test script runs test files sequentially because separate MySQL suites can temporarily suspend students in the same isolated schema while another test checks global totals. Point MYSQL_TEST_URL only to a disposable, migrated test database.

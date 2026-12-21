@@ -1,3 +1,4 @@
+import { HandoverPanel } from '../components/Handover.jsx'
 import { useOutletContext } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import ConfirmationDialog from '../components/ConfirmationDialog.jsx'
@@ -36,7 +37,9 @@ function formatCreatedDate(createdAt) {
 }
 
 function UserManagementPage() {
-  const { users } = useOutletContext()
+  const portal = useOutletContext()
+  const { users } = portal
+  const [candidate, setCandidate] = useState(null)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [page, setPage] = useState(1)
@@ -155,6 +158,9 @@ function UserManagementPage() {
         </div>
       </header>
 
+      <div id="handover-panel" tabIndex={-1}>
+        {portal.handover && <HandoverPanel portal={portal} selected={candidate} clear={() => setCandidate(null)} />}
+      </div>
       <p>Counts cover students only. Administrator accounts are protected.</p>
 
       <section aria-label="account summary" className="user-summary-grid">
@@ -353,6 +359,17 @@ function UserManagementPage() {
                             >
                               {isUpdating ? 'Updating...' : actionText}
                             </button>
+                            {!isProtected && user.status === 'active' && user.email && portal.handover && (
+                              <button type="button" className="user-action-button handover-open"
+                                disabled={isUpdating} onClick={() => {
+                                  setCandidate(user)
+                                  requestAnimationFrame(() => {
+                                    const panel = document.getElementById('handover-panel')
+                                    panel?.focus()
+                                    panel?.scrollIntoView({ block: 'center' })
+                                  })
+                                }}>Transfer access</button>
+                            )}
                             {isProtected && (
                               <span
                                 className="user-action-cell__hint"

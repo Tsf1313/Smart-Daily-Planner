@@ -28,6 +28,7 @@ class MemoryStore {
     this.history = new Map();
     this.photos = new Map();
     this.avatars = new Map();
+    this.handovers = new Map();
     this.actions = [];
     this.facilities = new Map([
       ["sample-library", {
@@ -359,6 +360,47 @@ class MemoryStore {
     const total = items.length;
     const start = (page - 1) * pageSize;
     return { items: items.slice(start, start + pageSize).map((item) => ({ ...item })), page, pageSize, total };
+  }
+
+  async handoverFor(id, incoming) {
+    return [...this.handovers.values()].filter(h =>
+      (incoming ? h.recipient : h.owner) === id && h.expires > Date.now()
+    ).map(h => ({
+      id: h.id, expiresAt: new Date(h.expires).toISOString(),
+      adminEmail: this.profiles.get(h.owner).email,
+      recipientEmail: this.profiles.get(h.recipient).email,
+    }));
+  }
+
+  async changeHandover(operation, actorId, target) {
+    const invite = operation === "invite";
+    const offer = invite ? this.handovers.get(actorId) :
+      [...this.handovers.values()].find(h => h.id === target);
+    const live = offer && offer.expires > Date.now();
+    if (invite ? Boolean(live) : !live) return null;
+    const owner = invite ? actorId : offer.owner;
+    const recipient = invite ? target : offer.recipient;
+    if (actorId !== (operation === "accept" ? recipient : owner)) return null;
+    const admin = this.profiles.get(owner);
+    const student = this.profiles.get(recipient);
+    if (owner === recipient || admin?.role !== "super_admin" || admin.status !== "active") return null;
+    if (operation !== "cancel" &&
+        (student?.role !== "student" || student.status !== "active" || !student.email)) return null;
+    const action = { invite: "INVITE_ADMIN", cancel: "CANCEL_HANDOVER", accept: "TRANSFER_ADMIN" }[operation];
+    this.recordAction(admin, "user", recipient, action);
+    if (invite) {
+      this.handovers.set(owner, { id: randomUUID(), owner, recipient, expires: Date.now() + 86400000 });
+    } else {
+      this.handovers.delete(owner);
+      if (operation === "accept") {
+        student.role = "super_admin";
+        admin.role = "student";
+        for (const h of this.handovers.values()) {
+          if ([owner, recipient].includes(h.recipient)) this.handovers.delete(h.owner);
+        }
+      }
+    }
+    return { action };
   }
 
   async setUserStatus(id, status, actingProfile) {

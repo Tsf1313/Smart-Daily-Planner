@@ -1,4 +1,7 @@
 const labels = {
+  INVITE_ADMIN: 'Invite Successor',
+  CANCEL_HANDOVER: 'Cancel Handover',
+  TRANSFER_ADMIN: 'Transfer Super Admin',
   SUSPEND_USER: 'Suspend Account',
   REACTIVATE_USER: 'Reactivate Account',
   CREATE_FACILITY: 'Add Facility',
@@ -29,16 +32,32 @@ export async function openPortal(user, expired, base = '/api/v1') {
       throw Object.assign(new Error('Access denied.'), { code: response.status === 403 ? 'admin/denied' : 'auth/session-expired' })
     }
     const result = await response.json()
-    if (!response.ok || !result.data) throw new Error('Planner request failed.')
+    if (!response.ok || !result.data) throw Object.assign(new Error('Planner request failed.'), { code: result.error?.code })
     return result.data
   }
 
   const profile = await request('/me')
+  if (profile.role === 'student' && profile.status === 'active') {
+    const { incoming } = await request('/me/handover')
+    if (incoming.length) return {
+      profile, incoming, close: () => controller.abort(),
+      accept: id => request('/me/handover/' + encodeURIComponent(id) + '/accept', 'POST', {}),
+    }
+  }
   if (profile.role !== 'super_admin' || profile.status !== 'active') {
     throw Object.assign(new Error('Administrator access required.'), { code: 'admin/denied' })
   }
   const statistics = () => request('/admin/statistics')
   return {
+    handover: {
+      list: () => request('/admin/handover'),
+      invite: recipientId => request('/admin/handover', 'POST', { recipientId }),
+      cancel: id => request('/admin/handover/' + encodeURIComponent(id), 'DELETE'),
+    },
+    async checkAccess() {
+      const current = await request('/me')
+      if (current.role !== 'super_admin') expired()
+    },
     profile, statistics, close: () => controller.abort(),
     users: {
       listUsers({ search, status, page, pageSize }) {

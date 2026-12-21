@@ -572,6 +572,79 @@ class MysqlStore {
     return { items: rows.map(mapProfile), page, pageSize, total: Number(countRows[0].total) };
   }
 
+  async handoverFor(id, incoming) {
+    const [rows] = await this.pool.execute(
+      `SELECT h.invitation_id AS id, DATE_FORMAT(h.expires_at, '%Y-%m-%dT%H:%i:%s.000Z') AS expiresAt,
+              a.email AS adminEmail, r.email AS recipientEmail
+       FROM admin_handovers h JOIN users a ON a.id=h.admin_id JOIN users r ON r.id=h.recipient_id
+       WHERE h.${incoming ? "recipient_id" : "admin_id"}=? AND h.expires_at>UTC_TIMESTAMP(3)
+       ORDER BY h.expires_at DESC`, [id]);
+    return rows;
+  }
+
+  async changeHandover(operation, actorId, target) {
+    const db = await this.pool.getConnection();
+    try {
+      await db.beginTransaction();
+      const result = await this.applyHandover(db, operation, actorId, target);
+      if (!result) await db.rollback();
+      else await db.commit();
+      return result;
+    } catch (error) {
+      await db.rollback();
+      throw error;
+    } finally {
+      db.release();
+    }
+  }
+
+  async applyHandover(db, operation, actorId, target) {
+    let owner = actorId, recipient = target;
+    if (operation !== "invite") {
+      const [offers] = await db.execute(
+        "SELECT admin_id, recipient_id FROM admin_handovers WHERE invitation_id=?", [target]);
+      if (!offers.length) return null;
+      owner = offers[0].admin_id;
+      recipient = offers[0].recipient_id;
+      if (actorId !== (operation === "accept" ? recipient : owner)) return null;
+    }
+    // Serialize on the two accounts first, then recheck the exact invitation.
+    const [people] = await db.execute(
+      "SELECT id, role, status, email FROM users WHERE id IN (?,?) ORDER BY id FOR UPDATE",
+      [owner, recipient]);
+    const admin = people.find(u => u.id === owner);
+    const student = people.find(u => u.id === recipient);
+    if (admin?.role !== "super_admin" || admin.status !== "active" || owner === recipient) return null;
+    if (operation !== "cancel" &&
+        (student?.role !== "student" || student.status !== "active" || !student.email)) return null;
+
+    if (operation === "invite") {
+      await db.execute("DELETE FROM admin_handovers WHERE admin_id=? AND expires_at<=UTC_TIMESTAMP(3)", [owner]);
+      const [pending] = await db.execute("SELECT admin_id FROM admin_handovers WHERE admin_id=? FOR UPDATE", [owner]);
+      if (pending.length) return null;
+      await db.execute(
+        "INSERT INTO admin_handovers (admin_id, recipient_id, invitation_id, expires_at) VALUES (?,?,?,UTC_TIMESTAMP(3)+INTERVAL 1 DAY)",
+        [owner, recipient, randomUUID()]);
+    } else {
+      const [removed] = await db.execute(
+        "DELETE FROM admin_handovers WHERE admin_id=? AND recipient_id=? AND invitation_id=? AND expires_at>UTC_TIMESTAMP(3)",
+        [owner, recipient, target]);
+      if (removed.affectedRows !== 1) return null;
+      if (operation === "accept") {
+        const [changed] = await db.execute(
+          "UPDATE users SET role=IF(id=?, 'super_admin', 'student') WHERE id IN (?,?)",
+          [recipient, owner, recipient]);
+        if (changed.affectedRows !== 2) return null;
+        await db.execute("DELETE FROM admin_handovers WHERE recipient_id IN (?,?)", [owner, recipient]);
+      }
+    }
+    const action = { invite: "INVITE_ADMIN", cancel: "CANCEL_HANDOVER", accept: "TRANSFER_ADMIN" }[operation];
+    await db.execute(
+      "INSERT INTO admin_actions (id, acting_admin_id, target_type, target_id, action) VALUES (?,?,'user',?,?)",
+      [randomUUID(), owner, recipient, action]);
+    return { action };
+  }
+
   async setUserStatus(id, status, actingProfile) {
     const [result] = await this.pool.execute(
       "UPDATE users SET status = ? WHERE id = ? AND role = 'student'",

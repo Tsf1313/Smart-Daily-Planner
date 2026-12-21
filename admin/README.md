@@ -30,3 +30,15 @@ Run `npm run lint` and `npm run build`. From the backend folder run `npm test` w
 - Review action history and refresh overview counts. Names are current, times use Malaysia time. Student totals exclude administrators. Facility and action filters operate on the full lists returned by the API.
 
 Vite proxies /api to 127.0.0.1:3000 locally. For deployment, configure the Web app variables before building, serve dist over HTTPS, proxy /api to Express and route /admin and its subpaths to index.html. The preview modules are unused by the app.
+
+## Planned Super Admin handover
+
+Apply backend migration 007 before using the new portal. Run npm run migrate and npm run db:check from backend against a backed-up development database, then start the API and portal. Both people must use the same backend, database and Firebase project. Two separate local databases cannot share an invitation.
+
+1. Agree on the successor privately. Use a dedicated account with its own Firebase sign-in. Sign into the planner or try the portal once to create the student row. Verify the exact account with the person before inviting them.
+2. The outgoing Super Admin signs in again and opens User Management. Find the active account, choose Transfer access, check the identity and acknowledge the change. Choose Confirm invitation. A pending invitation lasts 24 hours. No email is sent. Tell the recipient to open this portal. The current administrator keeps access and may cancel from User Management.
+3. The successor signs into the portal with their own credentials, checks the outgoing email, and chooses Accept transfer. They can sign out without accepting. Invitation creation and acceptance require a sign-in within the last five minutes. Sign in again if prompted.
+4. Sign in again as the successor. Verify User Management and Action History. The outgoing account is now a student and its next admin API request is denied. An open portal also checks access on focus and every 30 seconds. No passwords, planner records, photos or Firebase project permissions are transferred.
+5. For testing, repeat in reverse to restore the original administrator. If the original admin has already departed without initiating a transfer, contact the authorized database operator for recovery. There is no public self-promotion endpoint.
+
+Only the authenticated invitee can accept. Acceptance locks both user rows, rechecks the active roles and expiry, consumes the invitation, swaps permissions and writes the history entry in one MySQL transaction. Other Super Admin accounts are unchanged. History shows the outgoing administrator and the recipient. The student totals can change if either account's status subsequently changes.

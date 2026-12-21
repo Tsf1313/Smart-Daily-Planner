@@ -5,6 +5,9 @@ import './ActionHistoryPage.css'
 
 const PAGE_SIZE = 20
 const ACTION_PRESENTATION = {
+  'Invite Successor': { icon: 'users', tone: 'edit' },
+  'Cancel Handover': { icon: 'suspendAccount', tone: 'suspend' },
+  'Transfer Super Admin': { icon: 'reactivateAccount', tone: 'reactivate' },
   'Suspend Account': { icon: 'suspendAccount', tone: 'suspend' },
   'Reactivate Account': { icon: 'reactivateAccount', tone: 'reactivate' },
   'Add Facility': { icon: 'facilityAdd', tone: 'add' },
