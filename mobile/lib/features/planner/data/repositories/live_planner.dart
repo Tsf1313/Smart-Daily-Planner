@@ -137,7 +137,7 @@ class LivePlanner extends TaskStore {
   @override
   void dispose() {
     closed = true;
-    PlannerReminders.replace([]).catchError((Object _) {});
+    PlannerReminders.replace([], cancelTest: true).catchError((Object _) {});
     super.dispose();
   }
 
@@ -305,6 +305,7 @@ class LivePlanner extends TaskStore {
       PlannerReminders.replace(
         notificationsEnabled ? items : [],
         ask: notificationsEnabled,
+        cancelTest: !notificationsEnabled,
       ).catchError((Object e) {
         if (!closed) report('Check Android notification permissions.');
       });
@@ -440,7 +441,10 @@ class LivePlanner extends TaskStore {
       if (e is ApiFailure && (e.status == 401 || e.status == 403)) {
         items = [];
         offlineMode = true;
-        await PlannerReminders.replace([]).catchError((Object _) {});
+        await PlannerReminders.replace(
+          [],
+          cancelTest: true,
+        ).catchError((Object _) {});
         final root = await folder();
         await root.delete(recursive: true);
         report('Access denied. Sign in again.');

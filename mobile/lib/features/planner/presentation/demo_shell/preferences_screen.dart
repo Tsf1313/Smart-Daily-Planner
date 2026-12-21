@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import '../../../alerts/planner_reminders.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/app_theme.dart';
@@ -96,6 +100,10 @@ class PreferencesScreen extends StatelessWidget {
               ),
               const SizedBox(height: 20),
 
+              if (Platform.isAndroid && store.notificationsEnabled) ...[
+                _AndroidAlerts(store: store),
+                const SizedBox(height: 20),
+              ],
               _sectionHeader('Calendar'),
               _card(
                 children: [
@@ -228,4 +236,74 @@ class PreferencesScreen extends StatelessWidget {
       child: Column(children: children),
     );
   }
+}
+
+class _AndroidAlerts extends StatefulWidget {
+  const _AndroidAlerts({required this.store});
+  final TaskStore store;
+  @override
+  State<_AndroidAlerts> createState() => _AndroidAlertsState();
+}
+
+class _AndroidAlertsState extends State<_AndroidAlerts> {
+  bool busy = false;
+  String message =
+      'Allow notifications and Alarms & reminders for on-time alerts.';
+
+  Future<void> run(bool test) async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      if (test) {
+        await PlannerReminders.testReminder();
+        message = 'Test scheduled. Press Home and keep your phone unlocked for one minute.';
+      } else {
+        final exact = await PlannerReminders.configure();
+        if (!mounted || !widget.store.notificationsEnabled) return;
+        await PlannerReminders.replace(widget.store.tasks);
+        message = exact
+            ? 'Android permissions enabled. Try a one-minute test.'
+            : 'Alerts may arrive late. Allow Alarms & reminders in Android settings.';
+      }
+    } on StateError catch (error) {
+      message = error.message == 'Notifications disabled'
+          ? 'Allow notifications in Android Settings → Apps → SmartPlan.'
+          : 'Tap Set up to allow Alarms & reminders before testing.';
+    } catch (_) {
+      message = 'Android could not schedule reminders. Check app permissions and retry.';
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Card(
+    color: AppColors.surface,
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Android notifications',
+            style: TextStyle(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 6),
+          Text(message, semanticsLabel: message),
+          Wrap(
+            children: [
+              TextButton(
+                onPressed: busy ? null : () => run(false),
+                child: const Text('Set up'),
+              ),
+              TextButton(
+                onPressed: busy ? null : () => run(true),
+                child: const Text('Test in 1 minute'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
 }
