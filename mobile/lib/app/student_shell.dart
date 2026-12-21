@@ -1,3 +1,4 @@
+import '../features/alerts/admin_invitation.dart';
 import '../core/widgets/planner_components.dart';
 import '../features/planner/data/models/task_model.dart' show Task;
 
@@ -36,6 +37,43 @@ class StudentShell extends StatefulWidget {
 
 class _StudentShellState extends State<StudentShell> {
   Timer? clock;
+  late final AppLifecycleListener lifecycle;
+  List<AdminInvitation> invitations = const [];
+  int generation = 0;
+  bool checking = false;
+  bool foreground = true;
+  bool failed = false;
+
+  Future<void> checkInvitations() async {
+    if (!foreground || checking || widget.planner == null) return;
+    final current = generation;
+    checking = true;
+    try {
+      final data = await widget.api.request('GET', 'me/handover');
+      if (!mounted || current != generation) return;
+      final next = AdminInvitation.parse(data, DateTime.now());
+      setState(() {
+        invitations = next;
+        failed = false;
+      });
+    } catch (_) {
+      if (!mounted || current != generation) return;
+      setState(() {
+        invitations = const [];
+        failed = true;
+      });
+    } finally {
+      if (current == generation) checking = false;
+    }
+  }
+
+  void resetInvitations() {
+    generation++;
+    checking = false;
+    failed = false;
+    invitations = const [];
+  }
+
   int taskListRevision = 0;
 
   Future<void> created(Task task) async {
@@ -57,6 +95,11 @@ class _StudentShellState extends State<StudentShell> {
   @override
   void didUpdateWidget(StudentShell oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.cache.uid != widget.cache.uid ||
+        oldWidget.planner != widget.planner) {
+      resetInvitations();
+      checkInvitations();
+    }
     if (oldWidget.planner != widget.planner) {
       oldWidget.planner?.onCreated = null;
       widget.planner?.onCreated = created;
@@ -67,18 +110,33 @@ class _StudentShellState extends State<StudentShell> {
   void initState() {
     super.initState();
     widget.planner?.onCreated = created;
-    if (widget.planner != null) {
-      clock = Timer.periodic(
-        const Duration(minutes: 1),
-        (_) => setState(() {}),
-      );
-    }
+    lifecycle = AppLifecycleListener(
+      onPause: () {
+        foreground = false;
+        setState(resetInvitations);
+      },
+      onResume: () {
+        foreground = true;
+        checkInvitations();
+      },
+    );
+    checkInvitations();
+    clock = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (!foreground || widget.planner == null) return;
+      setState(() {
+        invitations = invitations
+            .where((i) => i.expires.isAfter(DateTime.now()))
+            .toList();
+      });
+      checkInvitations();
+    });
   }
 
   @override
   void dispose() {
     widget.planner?.onCreated = null;
     clock?.cancel();
+    lifecycle.dispose();
     super.dispose();
   }
 
@@ -91,6 +149,7 @@ class _StudentShellState extends State<StudentShell> {
     ('Profile', Icons.person_rounded),
   ];
   void select(PlannerTab tab) {
+    if (tab == PlannerTab.alerts) checkInvitations();
     if (active != tab) {
       FocusScope.of(context).unfocus();
       setState(() => active = tab);
@@ -166,7 +225,15 @@ class _StudentShellState extends State<StudentShell> {
                     ),
                   ),
                   plannerTab(planner, CalendarScreen(store: planner)),
-                  plannerTab(planner, NotificationsScreen(planner: planner)),
+                  plannerTab(
+                    planner,
+                    NotificationsScreen(
+                      planner: planner,
+                      invitations: invitations,
+                      checkInvitations: checkInvitations,
+                      invitationError: failed,
+                    ),
+                  ),
                 ],
               ],
             ),
@@ -204,17 +271,26 @@ class _StudentShellState extends State<StudentShell> {
                 ),
                 child: Icon(item.$2),
               ),
-              icon: Icon(
-                planner == null
-                    ? item.$2
-                    : const [
-                        Icons.home_outlined,
-                        Icons.check_box_outlined,
-                        Icons.calendar_month_outlined,
+              icon:
+                  item.$2 == Icons.notifications_rounded &&
+                      invitations.isNotEmpty
+                  ? const Badge(
+                      child: Icon(
                         Icons.notifications_outlined,
-                        Icons.person_outline,
-                      ][destinations.indexOf(item)],
-              ),
+                        semanticLabel: 'Pending Super Admin invitation',
+                      ),
+                    )
+                  : Icon(
+                      planner == null
+                          ? item.$2
+                          : const [
+                              Icons.home_outlined,
+                              Icons.check_box_outlined,
+                              Icons.calendar_month_outlined,
+                              Icons.notifications_outlined,
+                              Icons.person_outline,
+                            ][destinations.indexOf(item)],
+                    ),
               label: item.$1,
             ),
         ],

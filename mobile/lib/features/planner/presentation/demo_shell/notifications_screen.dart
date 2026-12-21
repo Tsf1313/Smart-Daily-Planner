@@ -1,3 +1,4 @@
+import '../../../alerts/admin_invitation.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../data/repositories/live_planner.dart';
 import '../../data/models/task_model.dart';
@@ -11,7 +12,17 @@ import '../../../../app/app_theme.dart';
 class NotificationsScreen extends StatefulWidget {
   final LivePlanner? planner;
   final DateTime Function()? clock;
-  const NotificationsScreen({super.key, this.planner, this.clock});
+  final List<AdminInvitation> invitations;
+  final Future<void> Function()? checkInvitations;
+  final bool invitationError;
+  const NotificationsScreen({
+    super.key,
+    this.planner,
+    this.clock,
+    this.invitations = const [],
+    this.checkInvitations,
+    this.invitationError = false,
+  });
 
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
@@ -210,12 +221,16 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           if (planner != null)
             IconButton(
               tooltip: 'Refresh',
-              onPressed: planner.refresh,
+              onPressed: () {
+                widget.checkInvitations?.call();
+                planner.refresh();
+              },
               icon: const Icon(Icons.refresh),
             ),
         ],
       ),
-      body: items.isEmpty
+      body:
+          items.isEmpty && widget.invitations.isEmpty && !widget.invitationError
           ? _buildEmpty()
           : Column(
               children: [
@@ -269,29 +284,67 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 Expanded(
                   child: ListView.builder(
                     padding: const EdgeInsets.all(16),
-                    itemCount: items.length,
-                    itemBuilder: (context, i) => _NotificationCard(
-                      item: items[i],
-                      onTap: () {
-                        final n = items[i];
-                        setState(() => mark(n));
-                        n.open?.call();
-                      },
-                      onDismiss: () => setState(() {
-                        final id = items[i].id;
-                        if (id == null) {
-                          samples.removeAt(i);
-                        } else {
-                          planner?.markAlerts([id], dismiss: true);
-                        }
-                      }),
-                    ),
+                    itemCount:
+                        items.length +
+                        widget.invitations.length +
+                        (widget.invitationError ? 1 : 0),
+                    itemBuilder: (context, index) {
+                      if (widget.invitationError && index == 0) {
+                        return ListTile(
+                          title: const Text('Couldn’t check admin invitations'),
+                          trailing: TextButton(
+                            onPressed: widget.checkInvitations,
+                            child: const Text('Retry'),
+                          ),
+                        );
+                      }
+                      final offset = index - (widget.invitationError ? 1 : 0);
+                      if (offset < widget.invitations.length) {
+                        return _invitation(widget.invitations[offset]);
+                      }
+                      final i = offset - widget.invitations.length;
+                      return _NotificationCard(
+                        item: items[i],
+                        onTap: () {
+                          final n = items[i];
+                          setState(() => mark(n));
+                          n.open?.call();
+                        },
+                        onDismiss: () => setState(() {
+                          final id = items[i].id;
+                          if (id == null) {
+                            samples.removeAt(i);
+                          } else {
+                            planner?.markAlerts([id], dismiss: true);
+                          }
+                        }),
+                      );
+                    },
                   ),
                 ),
               ],
             ),
     );
   }
+
+  Widget _invitation(AdminInvitation offer) => Card(
+    color: AppColors.surface,
+    margin: const EdgeInsets.only(bottom: 12),
+    child: ExpansionTile(
+      leading: Icon(
+        Icons.admin_panel_settings_outlined,
+        color: AppColors.primaryDark,
+      ),
+      title: const Text('Super Admin invitation'),
+      subtitle: Text('From ${offer.sender}\nExpires ${offer.expiryLabel}'),
+      childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      children: [
+        Text(
+          'To review this invitation, open the SmartPlan admin website and sign in as ${offer.recipient}. Select Accept transfer only if you agree to take over. ${offer.sender} will immediately lose admin access.',
+        ),
+      ],
+    ),
+  );
 
   Widget _buildEmpty() => const EmptyState(
     icon: Icons.notifications_none,

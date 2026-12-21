@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:smart_daily_planner/features/alerts/admin_invitation.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +14,40 @@ import 'package:smart_daily_planner/features/planner/presentation/demo_shell/not
 import 'package:smart_daily_planner/features/dashboard/presentation/view_models/dashboard_view_model.dart';
 
 void main() {
+  testWidgets(
+    'Invitation remains separate from task alerts and clears on cancellation',
+    (tester) async {
+      final planner = LivePlanner(
+        PlannerClient(
+          Uri.parse('https://example.org/api/v1/'),
+          MockClient((_) async => throw StateError('No network')),
+          () async => 'test',
+        ),
+        DeadlineCache('test', directory: () async => Directory.systemTemp),
+        (_) {},
+      );
+      addTearDown(planner.dispose);
+      Future<void> showOffers(List<AdminInvitation> offers) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: NotificationsScreen(planner: planner, invitations: offers),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await showOffers([
+        AdminInvitation('a@example.org', 'b@example.org', DateTime.utc(2030)),
+      ]);
+      expect(find.text('No notifications yet'), findsNothing);
+      await tester.tap(find.text('Super Admin invitation'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('sign in as b@example.org'), findsOneWidget);
+      await showOffers([]);
+      expect(find.text('Super Admin invitation'), findsNothing);
+      expect(find.text('No notifications yet'), findsOneWidget);
+    },
+  );
   final now = DateTime(2026, 12, 16, 12);
   final routine = {
     'kind': 'routine',
