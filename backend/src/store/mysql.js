@@ -231,9 +231,10 @@ class MysqlStore {
          SELECT e.id, e.title, DATE_FORMAT(e.due_at, '%Y-%m-%d') AS dueDate
          FROM entries e WHERE e.owner_id = ? AND e.kind = 'deadline'
          UNION ALL
-         SELECT legacy.id, legacy.title, DATE_FORMAT(legacy.due_date, '%Y-%m-%d') AS dueDate
+         SELECT legacy.id, legacy.title COLLATE utf8mb4_unicode_ci AS title,
+                DATE_FORMAT(legacy.due_date, '%Y-%m-%d') AS dueDate
          FROM planner_deadlines legacy
-         JOIN users u ON u.firebase_uid = CONVERT(legacy.owner_uid USING utf8mb4)
+         JOIN users u ON legacy.owner_uid = CAST(u.firebase_uid AS BINARY)
          WHERE u.id = ?
        ) deadlines
        ORDER BY dueDate, id`,

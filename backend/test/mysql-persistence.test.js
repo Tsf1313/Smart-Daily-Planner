@@ -13,6 +13,7 @@ test("MySQL deadlines survive an Express restart and remain owner-scoped", {
   const suffix = randomUUID();
   const uidA = `restart-test-a-${suffix}`;
   const uidB = `restart-test-b-${suffix}`;
+  const legacyId = randomUUID();
   const servers = [];
   const start = async () => {
     const app = createApp({
@@ -35,6 +36,7 @@ test("MySQL deadlines survive an Express restart and remain owner-scoped", {
   };
   t.after(async () => {
     await closeServers();
+    await pool.execute("DELETE FROM planner_deadlines WHERE id = ?", [legacyId]);
     await pool.execute(
       `DELETE e FROM entries e JOIN users u ON u.id = e.owner_id
        WHERE u.firebase_uid IN (?, ?)`,
@@ -52,13 +54,20 @@ test("MySQL deadlines survive an Express restart and remain owner-scoped", {
   });
   assert.equal(created.status, 201);
   const createdData = (await created.json()).data;
+  await pool.execute(
+    "INSERT INTO planner_deadlines (id, owner_uid, title, due_date) VALUES (?, ?, ?, ?)",
+    [legacyId, uidA, "Legacy report", "2026-11-29"],
+  );
   await closeServers();
 
   const restartedUrl = await start();
   const studentA = await fetch(restartedUrl, { headers: { Authorization: "Bearer student-a" } });
   assert.equal(studentA.status, 200);
   assert.deepEqual(await studentA.json(), {
-    data: [{ id: createdData.id, title: "Persistent report", dueDate: "2026-11-30" }],
+    data: [
+      { id: legacyId, title: "Legacy report", dueDate: "2026-11-29" },
+      { id: createdData.id, title: "Persistent report", dueDate: "2026-11-30" },
+    ],
   });
 
   const studentB = await fetch(restartedUrl, { headers: { Authorization: "Bearer student-b" } });
