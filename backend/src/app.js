@@ -335,7 +335,7 @@ function createApp(options = {}) {
   app.get("/api/v1/photos/:id", async (request, response) => {
     const photo = await store.getPhoto(request.profile.id, request.params.id);
     if (!photo) return errorResponse(response, 404, "NOT_FOUND", "Photo not found.");
-    response.type(photo.mimeType).send(photo.data);
+    response.set("Cache-Control", "private, no-store").set("X-Content-Type-Options", "nosniff").type(photo.mimeType).send(photo.data);
   });
 
   app.delete("/api/v1/photos/:id", async (request, response) => {

@@ -1,4 +1,5 @@
 const { randomUUID } = require("node:crypto");
+const { photoBucket } = require("./bucket");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const mysql = require("mysql2/promise");
@@ -85,7 +86,8 @@ function malaysiaToday() {
 }
 
 class MysqlStore {
-  constructor(pool = createPoolFromEnvironment()) {
+  constructor(pool = createPoolFromEnvironment(), bucket = photoBucket()) {
+    this.bucket = bucket;
     this.pool = pool;
     this.photoDirectory = path.resolve(process.env.PHOTO_STORAGE_DIR || "./storage/photos");
     this.pool.on("connection", (connection) => {
@@ -478,10 +480,11 @@ class MysqlStore {
 
   avatarPath(ownerId) {
     const key = Buffer.from(String(ownerId)).toString("hex");
-    return path.join(this.photoDirectory, "avatars", key + ".png");
+    return this.bucket ? "avatars/" + key + ".png" : path.join(this.photoDirectory, "avatars", key + ".png");
   }
 
   async getAvatar(ownerId) {
+    if (this.bucket) return this.bucket.read(this.avatarPath(ownerId));
     try {
       return await fs.readFile(this.avatarPath(ownerId));
     } catch (error) {
@@ -492,6 +495,7 @@ class MysqlStore {
 
   async setAvatar(ownerId, bytes) {
     const file = this.avatarPath(ownerId);
+    if (this.bucket) return bytes ? this.bucket.write(file, bytes, "image/png") : this.bucket.remove(file);
     if (!bytes) return fs.rm(file, { force: true });
     await fs.mkdir(path.dirname(file), { recursive: true });
     const temp = file + "." + randomUUID();
@@ -506,16 +510,23 @@ class MysqlStore {
   async createPhoto(ownerId, file) {
     const id = randomUUID();
     const extension = file.mimetype === "image/png" ? ".png" : ".jpg";
-    await fs.mkdir(this.photoDirectory, { recursive: true });
-    const storagePath = path.join(this.photoDirectory, `${id}${extension}`);
-    await fs.writeFile(storagePath, file.buffer, { flag: "wx" });
+    const storagePath = this.bucket
+      ? `tasks/${ownerId}/${id}${extension}`
+      : path.join(this.photoDirectory, id + extension);
+    if (this.bucket) {
+      await this.bucket.write(storagePath, file.buffer, file.mimetype);
+    } else {
+      await fs.mkdir(this.photoDirectory, { recursive: true });
+      await fs.writeFile(storagePath, file.buffer, { flag: "wx" });
+    }
     try {
       await this.pool.execute(
         "INSERT INTO photos (id, owner_id, mime_type, storage_path, size_bytes) VALUES (?, ?, ?, ?, ?)",
         [id, ownerId, file.mimetype, storagePath, file.size],
       );
     } catch (error) {
-      await fs.unlink(storagePath);
+      if (this.bucket) await this.bucket.remove(storagePath);
+      else await fs.unlink(storagePath);
       throw error;
     }
     return { id, mimeType: file.mimetype, sizeBytes: file.size, createdAt: new Date().toISOString() };
@@ -534,7 +545,10 @@ class MysqlStore {
       [ownerId, id],
     );
     if (!rows.length) return null;
-    return { ...rows[0], data: await fs.readFile(rows[0].storagePath) };
+    const key = rows[0].storagePath;
+    if (this.bucket && !key.startsWith(`tasks/${ownerId}/`)) return null;
+    const data = this.bucket ? await this.bucket.read(key) : await fs.readFile(key);
+    return data ? { ...rows[0], data } : null;
   }
 
   async deletePhoto(ownerId, id) {
@@ -548,8 +562,13 @@ class MysqlStore {
       [ownerId, id],
     );
     if (!rows.length) return false;
+    const key = rows[0].storagePath;
+    if (this.bucket) {
+      if (!key.startsWith(`tasks/${ownerId}/`)) return false;
+      await this.bucket.remove(key);
+    }
     await this.pool.execute("DELETE FROM photos WHERE owner_id = ? AND id = ?", [ownerId, id]);
-    await fs.unlink(rows[0].storagePath);
+    if (!this.bucket) await fs.unlink(key);
     return true;
   }
 

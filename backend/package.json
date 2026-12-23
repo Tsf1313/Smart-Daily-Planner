@@ -17,6 +17,7 @@
     "node": ">=22"
   },
   "dependencies": {
+    "aws4fetch": "1.0.20",
     "dotenv": "^18.0.10",
     "express": "^5.1.0",
     "firebase-admin": "^14.5.1",
