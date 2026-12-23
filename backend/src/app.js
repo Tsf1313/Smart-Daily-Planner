@@ -442,6 +442,7 @@ function validateRange(query) {
 }
 
 function handleError(error, _request, response, _next) {
+  if (error.code === "PHOTO_NOT_FOUND") return errorResponse(response, 404, "NOT_FOUND", "Photo not found.");
   if (error instanceof multer.MulterError && error.code === "LIMIT_FILE_SIZE") {
     return errorResponse(response, 413, "UPLOAD_TOO_LARGE", "Photo must not exceed 5 MB.");
   }

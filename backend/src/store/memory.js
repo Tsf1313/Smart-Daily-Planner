@@ -214,8 +214,9 @@ class MemoryStore {
     if (!entry || entry.ownerId !== ownerId) return null;
     if (fields.subtasks && fields.checklistVersion !== entry.checklistVersion + 1) return null;
     if (fields.location === null) entry.location = null;
-    if (fields.photoId === null) entry.photoId = null;
+    const previous = entry.photoId;
     Object.assign(entry, fields, { updatedAt: new Date().toISOString() });
+    if (previous && previous !== entry.photoId) await this.deletePhoto(ownerId, previous);
     if (entry.kind === "routine" && Object.keys(fields).some(key => !["subtasks", "checklistVersion"].includes(key))) this.generateOccurrences(entry, malaysiaToday());
     return this.serializeEntry(entry);
   }
@@ -224,6 +225,7 @@ class MemoryStore {
     const entry = this.entries.get(id);
     if (!entry || entry.ownerId !== ownerId) return false;
     this.entries.delete(id);
+    if (entry.photoId) await this.deletePhoto(ownerId, entry.photoId);
     const history = this.history.get(ownerId);
     for (const key of history?.keys() ?? []) if (key.split(":")[1] === id) history.delete(key);
     for (const [occurrenceId, occurrence] of this.occurrences) {

@@ -29,11 +29,19 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("smartPlanRelease") {
+            storeFile = System.getenv("SMARTPLAN_KEY_FILE")?.let { file(it) }
+            storeType = "PKCS12"
+            keyAlias = "smartplan"
+            storePassword = System.getenv("SMARTPLAN_SIGNING_PASSWORD")
+            keyPassword = storePassword
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("smartPlanRelease")
         }
     }
 }

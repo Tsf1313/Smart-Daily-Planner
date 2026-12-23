@@ -61,3 +61,42 @@ test("MySQL metadata and private images survive reopening, with owner isolation 
     assert.equal(await store.deletePhoto(owner, photo.id), true);
     assert.equal(objects.size, 0);
   });
+
+test("Shared, replaced, detached and deleted photos respect the final reference",
+  { skip: !process.env.MYSQL_TEST_URL }, async t => {
+    const objects = new Set();
+    const store = new MysqlStore(mysql.createPool(process.env.MYSQL_TEST_URL), {
+      write: key => objects.add(key), remove: key => objects.delete(key),
+    });
+    const owner = (await store.getOrCreateProfile({ firebaseUid: randomUUID() })).id;
+    t.after(async () => {
+      await store.pool.execute("DELETE FROM entries WHERE owner_id=?", [owner]);
+      await store.pool.execute("DELETE FROM photos WHERE owner_id=?", [owner]);
+      await store.pool.execute("DELETE FROM users WHERE id=?", [owner]);
+      await store.close();
+    });
+    const upload = async () => (await store.createPhoto(owner, {
+      mimetype: "image/png", buffer: Buffer.from("test"), size: 4,
+    })).id;
+    const create = photoId => store.createEntry(owner, {
+      kind: "deadline", title: "photo", dueAt: "2030-01-01", photoId,
+    });
+    const first = await upload();
+    const a = await create(first);
+    const b = await create(first);
+    assert.equal(await store.deleteEntry(randomUUID(), a.id), false);
+    await store.setDeadlineCompletion(owner, a.id, true);
+    await store.setDeadlineCompletion(owner, a.id, false);
+    await store.deleteEntry(owner, a.id);
+    assert.equal(await store.ownsPhoto(owner, first), true);
+    const second = await upload();
+    await store.updateEntry(owner, b.id, { photoId: second });
+    assert.equal(await store.ownsPhoto(owner, first), false);
+    await assert.rejects(create(first), { code: "PHOTO_NOT_FOUND" });
+    assert.equal(objects.size, 1);
+    await store.updateEntry(owner, b.id, { photoId: null });
+    assert.equal(objects.size, 0);
+    const c = await create(await upload());
+    await store.deleteEntry(owner, c.id);
+    assert.equal(objects.size, 0);
+  });

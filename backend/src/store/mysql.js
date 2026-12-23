@@ -194,11 +194,63 @@ class MysqlStore {
     return mapProfile(rows[0]);
   }
 
+  // Serialize attachment changes per owner, including the final reference check.
+  async withPhotoLock(ownerId, work) {
+    const db = await this.pool.getConnection();
+    try {
+      await db.beginTransaction();
+      await db.execute("SELECT id FROM users WHERE id=? FOR UPDATE", [ownerId]);
+      const result = await work(db);
+      await db.commit();
+      return result;
+    } catch (error) {
+      await db.rollback();
+      throw error;
+    } finally {
+      db.release();
+    }
+  }
+
+  async writeAttachment(ownerId, entryId, nextPhoto, sql, params) {
+    let previous;
+    const result = await this.withPhotoLock(ownerId, async db => {
+      if (nextPhoto != null) {
+        const [photos] = await db.execute(
+          "SELECT id FROM photos WHERE owner_id=? AND id=?", [ownerId, nextPhoto]);
+        if (!photos.length) throw Object.assign(new Error("Photo not found"), { code: "PHOTO_NOT_FOUND" });
+      }
+      if (entryId) {
+        const [rows] = await db.execute(
+          "SELECT photo_id FROM entries WHERE owner_id=? AND id=? FOR UPDATE", [ownerId, entryId]);
+        previous = rows[0]?.photo_id;
+      }
+      const [change] = await db.execute(sql, params);
+      return change;
+    });
+    // The edit is committed. Storage trouble must not report a failed task edit.
+    if (result.affectedRows && previous && previous !== nextPhoto) {
+      await this.cleanupPhoto(ownerId, previous);
+    }
+    return result;
+  }
+
+  async cleanupPhoto(ownerId, id, attempt = 0) {
+    try {
+      await this.deletePhoto(ownerId, id);
+    } catch {
+      if (attempt >= 3) {
+        console.warn("Detached photo cleanup failed after retries");
+        return;
+      }
+      setTimeout(() => this.cleanupPhoto(ownerId, id, attempt + 1), 5000 * 2 ** attempt).unref();
+    }
+  }
+
   async createEntry(ownerId, value) {
     const id = randomUUID();
     const dueAt = value.dueAt ? new Date(value.dueAt) : null;
     const location = value.location || null;
-    await this.pool.execute(
+    await this.writeAttachment(ownerId, null, value.photoId,
       `INSERT INTO entries (
         id, owner_id, kind, title, category, priority, description, time_zone, reminder_minutes,
         location_facility_id, location_name, latitude, longitude, photo_id,
@@ -334,7 +386,7 @@ class MysqlStore {
     if (sets.length) {
       params.push(ownerId, id);
       if (fields.subtasks) params.push(fields.checklistVersion - 1);
-      const [result] = await this.pool.execute(
+      const result = await this.writeAttachment(ownerId, fields.photoId === undefined ? null : id, fields.photoId,
         `UPDATE entries SET ${sets.join(", ")}, updated_at = CURRENT_TIMESTAMP(3) WHERE owner_id = ? AND id = ?${fields.subtasks ? " AND checklist_version = ?" : ""}`,
         params,
       );
@@ -346,7 +398,8 @@ class MysqlStore {
   }
 
   async deleteEntry(ownerId, id) {
-    const [result] = await this.pool.execute("DELETE FROM entries WHERE owner_id = ? AND id = ?", [ownerId, id]);
+    const result = await this.writeAttachment(ownerId, id, null,
+      "DELETE FROM entries WHERE owner_id = ? AND id = ?", [ownerId, id]);
     return result.affectedRows > 0;
   }
 
@@ -552,24 +605,25 @@ class MysqlStore {
   }
 
   async deletePhoto(ownerId, id) {
-    const [entries] = await this.pool.execute(
-      "SELECT id FROM entries WHERE owner_id = ? AND photo_id = ? LIMIT 1",
-      [ownerId, id],
-    );
-    if (entries.length) return false;
-    const [rows] = await this.pool.execute(
-      "SELECT storage_path AS storagePath FROM photos WHERE owner_id = ? AND id = ?",
-      [ownerId, id],
-    );
-    if (!rows.length) return false;
-    const key = rows[0].storagePath;
-    if (this.bucket) {
-      if (!key.startsWith(`tasks/${ownerId}/`)) return false;
-      await this.bucket.remove(key);
-    }
-    await this.pool.execute("DELETE FROM photos WHERE owner_id = ? AND id = ?", [ownerId, id]);
-    if (!this.bucket) await fs.unlink(key);
-    return true;
+    return this.withPhotoLock(ownerId, async db => {
+      const [entries] = await db.execute(
+        "SELECT id FROM entries WHERE owner_id = ? AND photo_id = ? LIMIT 1",
+        [ownerId, id],
+      );
+      if (entries.length) return false;
+      const [rows] = await db.execute(
+        "SELECT storage_path AS storagePath FROM photos WHERE owner_id = ? AND id = ?",
+        [ownerId, id],
+      );
+      if (!rows.length) return false;
+      const key = rows[0].storagePath;
+      if (this.bucket) {
+        if (!key.startsWith(`tasks/${ownerId}/`)) return false;
+        await this.bucket.remove(key);
+      } else await fs.rm(key, { force: true });
+      await db.execute("DELETE FROM photos WHERE owner_id = ? AND id = ?", [ownerId, id]);
+      return true;
+    });
   }
 
   async listUsers(query) {
